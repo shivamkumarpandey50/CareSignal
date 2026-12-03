@@ -5,9 +5,10 @@ without flooding doctors with alerts.
 
 > All data in this project is **synthetic**. No real patient information is used or stored.
 
-**Status:** Milestone 6 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
+**Status:** Milestone 7 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
 and audit log (M2); note upload and AI extraction pipeline (M3); rule-based risk engine (M4);
-tiered alerts with email, digest and live updates (M5); read-only AI assistant (M6) are done.
+tiered alerts with email, digest and live updates (M5); read-only AI assistant (M6);
+Next.js dashboard (M7) are done.
 The full README (architecture diagram, design decisions, demo script) comes in milestone 8.
 
 ## Stack
@@ -151,12 +152,38 @@ Safety is in code, not only in the prompt:
   at most 5 steps per question.
 - Works with Gemini, OpenAI or the offline mock (`LLM_PROVIDER`).
 
+## Dashboard (M7)
+
+| Page | What it shows | Who |
+|---|---|---|
+| `/` Overview | alert and risk counts, newest HIGH alerts, highest risk patients | all |
+| `/patients` | search by name or MRN, filter by tier, highest risk first | all |
+| `/patients/:id` | why this score (factors), latest vitals, follow-up, timeline, "Recalculate risk" | all (recalculate: ADMIN, DOCTOR) |
+| `/alerts` | live board: acknowledge, snooze, resolve; opens the alert from an email link | all |
+| `/notes` | recent notes; paste or upload a note and watch it being processed | all (upload: ADMIN, COORDINATOR) |
+| `/assistant` | ask questions, see the tools it used and links to patients | ADMIN, DOCTOR |
+
+**How login works (Backend-for-Frontend):**
+- The browser never holds the JWT in JavaScript. `/api/auth/login` on the Next.js server calls the
+  api and stores the token in an **httpOnly** cookie (`SameSite=Lax`, `Secure` on https).
+- Server pages read the cookie and call the api directly. Client components call
+  `/api/backend/...`, a small proxy that adds `Authorization: Bearer <token>` and forwards the request
+  (including the SSE stream). POST requests from another origin are refused (CSRF check).
+- `src/proxy.ts` sends users without a valid cookie to `/login`. The api still checks every request;
+  hiding a menu item is only for a clean UI.
+- The api trusts `X-Forwarded-For` only from loopback and private networks, so login rate limits and
+  the audit log see the real user IP, not the web server's.
+
+After `pnpm db:seed`, patients without notes are queued for scoring at once; patients with a note
+are scored after the note is processed. Start the api so its workers can do this.
+
 ## Tests
 
 ```bash
 pnpm --filter @caresignal/api test        # unit tests
 pnpm --filter @caresignal/api test:e2e    # e2e, needs `pnpm infra:up` and `pnpm db:seed`
 pnpm --filter @caresignal/api typecheck
+pnpm --filter @caresignal/web build       # also typechecks the web app
 ```
 
 ## Project layout
@@ -173,5 +200,12 @@ apps/
       modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk, alerts, mail, assistant
     test/              e2e tests
   web/                 Next.js dashboard
+    src/
+      app/(app)/       pages behind login (overview, patients, alerts, notes, assistant)
+      app/api/         login/logout routes and the /api/backend proxy
+      app/login/       login page
+      components/      nav, badges, small UI pieces, patient picker
+      lib/             server and client API helpers, SSE reader, types, formatting
+      proxy.ts         redirects to /login when the cookie is missing or expired
 docker-compose.yml     postgres, redis, api, web
 ```

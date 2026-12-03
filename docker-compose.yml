@@ -65,11 +65,9 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-      args:
-        # The browser runs on your machine, so it calls the api through the published port.
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
     environment:
-      # Server-side rendering runs inside Docker, so it uses the internal service name.
+      # The browser never calls the api directly: it calls the web server (pages and /api/backend),
+      # and the web server calls the api inside the Docker network by its service name.
       API_INTERNAL_URL: http://api:4000
     ports:
       - '${WEB_HOST_PORT:-3000}:3000'

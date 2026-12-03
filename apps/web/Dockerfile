@@ -10,10 +10,9 @@ COPY apps/web/package.json apps/web/
 RUN pnpm install --frozen-lockfile --filter @caresignal/web
 
 COPY apps/web apps/web
-# NEXT_PUBLIC_* values are baked into the browser bundle at build time, so they are build args.
-ARG NEXT_PUBLIC_API_URL=http://localhost:4000
-ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL \
-    NEXT_TELEMETRY_DISABLED=1
+# No API URL is baked in: the browser only calls this Next.js server, which reads
+# API_INTERNAL_URL at run time (see docker-compose.yml).
+ENV NEXT_TELEMETRY_DISABLED=1
 RUN pnpm --filter @caresignal/web build
 
 # ─── Stage 2: small runtime image ───────────────────────

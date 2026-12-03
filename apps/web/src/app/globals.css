@@ -2,11 +2,23 @@
 
 /* Design tokens for the whole dashboard. Tier colours meet WCAG AA contrast on white. */
 @theme {
-  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-sans: 'Inter', 'Segoe UI', ui-sans-serif, system-ui, -apple-system, Roboto, sans-serif;
 
-  --color-brand-50: #eff6ff;
-  --color-brand-600: #1d4ed8;
-  --color-brand-700: #1e40af;
+  /* Brand: a calm clinical teal. */
+  --color-brand-50: #f0fdfa;
+  --color-brand-100: #ccfbf1;
+  --color-brand-500: #14b8a6;
+  --color-brand-600: #0d9488;
+  --color-brand-700: #0f766e;
+  --color-brand-800: #115e59;
+
+  /* Sidebar and dark surfaces. */
+  --color-ink-950: #070d1a;
+  --color-ink-900: #0b1324;
+  --color-ink-800: #16213a;
+
+  /* Page background. */
+  --color-canvas: #f4f6fa;
 
   --color-tier-high: #b91c1c;
   --color-tier-high-bg: #fef2f2;
@@ -17,5 +29,11 @@
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply bg-canvas text-slate-900 antialiased;
+}
+
+/* Thin, quiet scrollbars for scroll areas inside cards. */
+.scroll-thin {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
 }

@@ -2,10 +2,18 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fakerEN_IN as faker } from '@faker-js/faker';
 import { PrismaPg } from '@prisma/adapter-pg';
+import { Queue } from 'bullmq';
 import { config } from 'dotenv';
 import { contentHash } from '../../src/common/utils/content-hash';
 import { PrismaClient } from '../../src/generated/prisma/client';
 import { NoteStatus, Role } from '../../src/generated/prisma/enums';
+import {
+  ASSESS_PATIENT_JOB,
+  RISK_JOB_ATTEMPTS,
+  RISK_JOB_BACKOFF_MS,
+  RISK_QUEUE,
+  type RiskJobData,
+} from '../../src/modules/risk/risk.constants';
 import { NOTE_CASES, type RiskProfile } from './notes/cases';
 import { buildPatient } from './patients.factory';
 import { seedUsers } from './users.seed';
@@ -106,9 +114,40 @@ async function main(): Promise<void> {
       'follow-ups overdue': overdue,
       'notes (PENDING)': noteCount,
     });
+    // Patients with a note are scored after the note is processed. Score the others now,
+    // so the dashboard is not full of "Not scored" on first start.
+    const withoutNotes = await prisma.patient.findMany({ where: { notes: { none: {} } }, select: { id: true } });
+    await queueRiskJobs(withoutNotes.map((patient) => patient.id));
+
     console.log(`Log in as admin@caresignal.test, doctor@caresignal.test or coordinator@caresignal.test.`);
   } finally {
     await prisma.$disconnect();
+  }
+}
+
+/**
+ * Puts risk jobs on the same queue the api's worker reads. The seed does not score by itself:
+ * the scoring rules live in one place (the worker), so a seeded score is a real score.
+ * If Redis is down the seed still succeeds; use "Recalculate risk" later.
+ */
+async function queueRiskJobs(patientIds: string[]): Promise<void> {
+  const queue = new Queue<RiskJobData>(RISK_QUEUE, {
+    connection: { url: process.env.REDIS_URL ?? 'redis://localhost:6379', maxRetriesPerRequest: 1 },
+  });
+  queue.on('error', () => undefined); // the failure is reported below, once
+  try {
+    await queue.addBulk(
+      patientIds.map((patientId) => ({
+        name: ASSESS_PATIENT_JOB,
+        data: { patientId },
+        opts: { attempts: RISK_JOB_ATTEMPTS, backoff: { type: 'exponential', delay: RISK_JOB_BACKOFF_MS } },
+      })),
+    );
+    console.log(`Queued risk scoring for ${patientIds.length} patients without notes (the api worker scores them).`);
+  } catch (error) {
+    console.warn(`Could not queue risk scoring (is Redis running?): ${(error as Error).message}`);
+  } finally {
+    await queue.close();
   }
 }
 

@@ -13,6 +13,11 @@ export function configureApp(app: INestApplication): void {
   // Secure HTTP headers (no MIME sniffing, no framing, HSTS, ...).
   app.use(helmet());
 
+  // The web app calls the API from its own server, so every request comes from the web server's IP.
+  // Trust X-Forwarded-For only from local/private addresses (this machine, the Docker network),
+  // so the login rate limit and the audit log see the real user's IP and nobody outside can fake it.
+  app.getHttpAdapter().getInstance().set('trust proxy', 'loopback, uniquelocal');
+
   app.enableCors({
     origin: config.get('CORS_ORIGINS', { infer: true }).split(',').map((origin) => origin.trim()),
     credentials: true,
