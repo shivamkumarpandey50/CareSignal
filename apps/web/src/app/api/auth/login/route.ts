@@ -25,9 +25,19 @@ export async function POST(request: NextRequest) {
   response.cookies.set(TOKEN_COOKIE, token, {
     httpOnly: true, // not readable by page JavaScript
     sameSite: 'lax', // not sent on cross-site POSTs, which blocks most CSRF
-    secure: request.nextUrl.protocol === 'https:',
+    secure: isHttps(request), // the browser only sends a Secure cookie over HTTPS
     path: '/',
     maxAge: expiresAt ? Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)) : 60 * 60,
   });
   return response;
+}
+
+/**
+ * Was the page opened over HTTPS? In production a reverse proxy (Caddy) ends HTTPS and talks plain
+ * HTTP to this server, so our own URL always says http. The proxy reports the original protocol in
+ * X-Forwarded-Proto (and overwrites any value a client sent), so that header is asked first.
+ */
+function isHttps(request: NextRequest): boolean {
+  const forwarded = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  return (forwarded ?? request.nextUrl.protocol.replace(':', '')) === 'https';
 }

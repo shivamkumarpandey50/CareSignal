@@ -1,0 +1,18 @@
+# Caddy: the only public entry point. It gets and renews the HTTPS certificate for SITE_ADDRESS
+# on its own, redirects http to https, and passes requests to the Next.js server.
+{$SITE_ADDRESS} {
+	encode zstd gzip
+
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+
+	reverse_proxy web:3000 {
+		# Send Server-Sent Events (live alerts) to the browser at once, never buffered.
+		flush_interval -1
+	}
+}

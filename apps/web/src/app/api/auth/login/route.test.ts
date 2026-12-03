@@ -38,6 +38,14 @@ describe('POST /api/auth/login', () => {
     expect(maxAge).toBeLessThanOrEqual(3600);
   });
 
+  it('marks the cookie Secure behind an HTTPS proxy (Caddy ends HTTPS, then calls us over http)', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => Response.json({ accessToken: fakeJwt(3600), user: {} })));
+
+    const res = await POST(loginRequest({ 'x-forwarded-proto': 'https' }));
+
+    expect(res.headers.get('set-cookie')).toMatch(/;\s*Secure/i);
+  });
+
   it('forwards the user IP so the API rate limit and audit log see the real client', async () => {
     const fetchMock = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ accessToken: fakeJwt(60), user: {} }));
     vi.stubGlobal('fetch', fetchMock);

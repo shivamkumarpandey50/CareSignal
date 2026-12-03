@@ -1,0 +1,107 @@
+# Production stack for ONE server (see docs/DEPLOY.md):
+#   docker compose --env-file .env.production -f docker-compose.prod.yml up -d --build
+#
+# Differences from docker-compose.yml (local development):
+# - Only Caddy is reachable from outside (ports 80 and 443). Postgres, Redis, the api and the web
+#   server have NO published ports: they talk to each other on the private Docker network.
+#   (Ports published by Docker skip the server firewall, so "not published" is the real protection.)
+# - Caddy gets a free HTTPS certificate (Let's Encrypt) and renews it by itself.
+# - Every container restarts after a crash or a server reboot.
+# - No default passwords: the stack refuses to start if a secret is missing from .env.production.
+name: caresignal-prod
+
+x-restart: &restart
+  restart: unless-stopped
+
+services:
+  postgres:
+    <<: *restart
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: caresignal
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env.production}
+      POSTGRES_DB: caresignal
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U caresignal -d caresignal']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    # Saves the queues to disk now and then, so queued jobs survive a restart.
+    command: ['redis-server', '--save', '60', '1', '--appendonly', 'no']
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: .env.production
+        required: true
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgresql://caresignal:${POSTGRES_PASSWORD}@postgres:5432/caresignal?schema=public
+      REDIS_URL: redis://redis:6379
+      API_PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env.production}
+      SEED_USER_PASSWORD: ${SEED_USER_PASSWORD:?set SEED_USER_PASSWORD in .env.production}
+      WEB_URL: https://${SITE_ADDRESS:?set SITE_ADDRESS in .env.production}
+      CORS_ORIGINS: https://${SITE_ADDRESS}
+      # This is a demo with SYNTHETIC data only: fill the empty database on the first start.
+      SEED_ON_START: 'true'
+      ALLOW_DEMO_SEED: 'true'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:4000/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 60s
+
+  web:
+    <<: *restart
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_INTERNAL_URL: http://api:4000
+    depends_on:
+      api:
+        condition: service_healthy
+
+  caddy:
+    <<: *restart
+    image: caddy:2-alpine
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS}
+    ports:
+      - '${HTTP_PORT:-80}:80'
+      - '${HTTPS_PORT:-443}:443'
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data # the HTTPS certificates: keep them, or Let's Encrypt limits new ones
+      - caddy_config:/config
+    depends_on:
+      - web
+
+volumes:
+  pgdata:
+  redisdata:
+  caddy_data:
+  caddy_config:

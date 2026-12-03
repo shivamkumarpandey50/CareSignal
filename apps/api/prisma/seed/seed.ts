@@ -27,8 +27,10 @@ config({ path: ['.env', '../../.env'], quiet: true });
 const PATIENT_COUNT = 50;
 
 async function main(): Promise<void> {
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error('Refusing to seed: NODE_ENV is production.');
+  // A real production database must never be filled with demo data. The public demo server is the
+  // one exception: it holds only synthetic data and says so explicitly (docker-compose.prod.yml).
+  if (process.env.NODE_ENV === 'production' && process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error('Refusing to seed: NODE_ENV is production (set ALLOW_DEMO_SEED=true for a synthetic demo server).');
   }
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) throw new Error('DATABASE_URL is not set.');

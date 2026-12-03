@@ -23,7 +23,7 @@ that people stop reading them (alert fatigue).
 5. Imports patients, conditions, admissions and vitals from other hospital systems as **FHIR R4**
    bundles, and scores the imported patients straight away.
 
-60-second walkthrough: [docs/DEMO.md](docs/DEMO.md).
+60-second walkthrough: [docs/DEMO.md](docs/DEMO.md). Free deployment: [Render + Neon, no card](docs/DEPLOY-RENDER.md) or [one Oracle Cloud server](docs/DEPLOY.md).
 
 ## Contents
 
@@ -228,6 +228,21 @@ workers score all patients. Restarting the stack keeps your data.
 Demo logins (password from `SEED_USER_PASSWORD`, default `Demo@12345`):
 `admin@caresignal.test`, `doctor@caresignal.test`, `coordinator@caresignal.test`.
 
+### Deploy for free
+
+Two ways, both free:
+
+| Guide | Needs a card | Sleeps when idle | Setup |
+|---|---|---|---|
+| [Render + Neon](docs/DEPLOY-RENDER.md) | no | yes, after 15 min (about 1 min to wake) | `render.yaml` Blueprint, mostly clicks |
+| [One Oracle Cloud server](docs/DEPLOY.md) | for identity check only | no | SSH and Docker Compose |
+
+#### One server
+
+[docs/DEPLOY.md](docs/DEPLOY.md) puts the whole stack on one Oracle Cloud Always Free server with
+`docker-compose.prod.yml`: Caddy serves HTTPS (Let's Encrypt) and is the only public part; Postgres,
+Redis and the api have no public ports; every secret is required; containers restart on their own.
+
 ### Local development
 
 Needs Node 22 and pnpm (`corepack enable pnpm`).
@@ -340,7 +355,7 @@ live in `apps/api/src/modules/risk/risk.config.ts`.
 |---|---|---|
 | API unit (Jest) | risk engine, LLM provider choice, alert dedupe, masking, extraction retries, guards, error filter, env validation, note text, tool schemas, mock extractor on all 15 seed notes, FHIR mapper (codes, units, references, ranges) | 194 |
 | API e2e (Jest + Supertest, real Postgres and Redis) | auth and roles, audit rows, note pipeline, risk, alerts with SSE and email, assistant, FHIR import (idempotent re-import, 400/403/413, background scoring) | 40 |
-| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF incl. Docker port mapping, SSE headers, FHIR media type), login redirect, SSE parser, formatting | 30 |
+| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF incl. Docker port mapping, SSE headers, FHIR media type), Secure cookie behind HTTPS proxy, login redirect, SSE parser, formatting | 31 |
 
 ```bash
 pnpm --filter @caresignal/api test        # API unit
@@ -382,6 +397,11 @@ apps/
       lib/             server and client API helpers, SSE reader, types, formatting
       proxy.ts         redirects to /login when the cookie is missing or expired
 docs/DEMO.md           60-second demo script
+docs/DEPLOY.md         free deployment on one server (Oracle Cloud Always Free + Caddy)
+docs/DEPLOY-RENDER.md  free deployment on Render + Neon (no card)
+render.yaml            Render Blueprint: api, web, Key Value
+deploy/Caddyfile       HTTPS reverse proxy for production
+docker-compose.prod.yml  production stack: only Caddy is public
 docker-compose.yml     postgres, redis, api, web
 ```
 
