@@ -14,6 +14,7 @@ import { AuthModule } from './modules/auth/auth.module';
 import { EncountersModule } from './modules/encounters/encounters.module';
 import { NotesModule } from './modules/notes/notes.module';
 import { PatientsModule } from './modules/patients/patients.module';
+import { RiskModule } from './modules/risk/risk.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
 
@@ -42,6 +43,7 @@ import { PrismaModule } from './prisma/prisma.module';
     PatientsModule,
     EncountersModule,
     NotesModule,
+    RiskModule,
   ],
   controllers: [HealthController],
   providers: [

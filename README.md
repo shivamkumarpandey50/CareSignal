@@ -5,8 +5,8 @@ without flooding doctors with alerts.
 
 > All data in this project is **synthetic**. No real patient information is used or stored.
 
-**Status:** Milestone 3 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
-and audit log (M2); note upload and AI extraction pipeline (M3) are done.
+**Status:** Milestone 4 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
+and audit log (M2); note upload and AI extraction pipeline (M3); rule-based risk engine (M4) are done.
 The full README (architecture diagram, design decisions, demo script) comes in milestone 8.
 
 ## Stack
@@ -72,6 +72,8 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | GET | `/notes?patientId=&status=` | any | audited |
 | GET | `/notes/:id` | any | status, extracted data, last error; audited |
 | POST | `/notes/:id/reprocess` | ADMIN | only for NEEDS_REVIEW or FAILED notes |
+| POST | `/patients/:id/risk/recalculate` | ADMIN, DOCTOR | queues a new score; returns **202** |
+| POST | `/risk/recalculate-all` | ADMIN | queues every patient (after rules change, or for the demo) |
 
 Every error has the same shape:
 `{ statusCode, error, message, path, timestamp, requestId }`.
@@ -88,6 +90,20 @@ Every error has the same shape:
 5. A recovery sweep re-queues notes that were saved but never queued (for example Redis was down).
 
 Use `LLM_PROVIDER=mock` to run without an API key.
+
+## Risk engine (M4)
+
+- `risk-engine.ts` is a **pure function**: `calculateRisk(input, config)` returns
+  `{ score, tier, factors }`. No database, no clock, so it is fully unit tested.
+- All weights and limits are in `risk.config.ts`; its `version` is saved with every score.
+- Rules: low SpO2, fast breathing, low/high BP, fast heart rate, fever, high glucose, age,
+  several chronic conditions, admissions in the last 30 days, overdue follow-ups, red flags from the note.
+- Tiers: score 0-3 LOW, 4-6 MEDIUM, 7+ HIGH.
+- After a note is processed, a separate `risk` queue job scores the patient. The new
+  `RiskAssessment` and the copy on the patient row are saved in one transaction, and an older
+  score can never overwrite a newer one.
+
+> These rules are a simplified demo, not a clinically validated score.
 
 ## Tests
 
@@ -108,7 +124,7 @@ apps/
       prisma/          PrismaService (one shared connection pool)
       health/          GET /health
       common/          error filter, guards, decorators, request logger, pagination
-      modules/         auth, users, audit, patients, encounters, notes, masking, llm
+      modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk
     test/              e2e tests
   web/                 Next.js dashboard
 docker-compose.yml     postgres, redis, api, web

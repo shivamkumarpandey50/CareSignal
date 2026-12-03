@@ -5,6 +5,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import type { Extraction } from '../llm/extraction.schema';
 import { ExtractionService } from '../llm/extraction.service';
 import { MaskingService } from '../masking/masking.service';
+import { RiskService } from '../risk/risk.service';
 import { CLAIM_LEASE_MS } from './notes.constants';
 
 export type PipelineOutcome = 'skipped' | 'processed' | 'needs_review';
@@ -16,6 +17,7 @@ export type PipelineOutcome = 'skipped' | 'processed' | 'needs_review';
  *   3. extract - LLM -> JSON -> Zod validation (one retry with the error)
  *   4. unmask  - put identifiers back into the validated result
  *   5. save    - note + vitals + follow-up in one transaction
+ *   6. risk    - queue a risk scoring job for the patient (risk module)
  *
  * Kept separate from the BullMQ processor so it can be tested without a queue.
  */
@@ -27,6 +29,7 @@ export class NotePipelineService {
     private readonly prisma: PrismaService,
     private readonly masking: MaskingService,
     private readonly extraction: ExtractionService,
+    private readonly risk: RiskService,
   ) {}
 
   async run(noteId: string, opts: { isLastAttempt: boolean }): Promise<PipelineOutcome> {
@@ -66,7 +69,7 @@ export class NotePipelineService {
       await this.save(noteId, note.patientId, recordedAt, data, result.model);
       this.logger.log(`Note ${noteId} processed (${data.vitals.length} vitals, model ${result.model})`);
 
-      // M4: the risk engine will be triggered here, after the data is saved.
+      await this.queueRiskAssessment(note.patientId, noteId);
       return 'processed';
     } catch (error) {
       // Technical failure. Release the claim so the next attempt can take it.
@@ -128,6 +131,19 @@ export class NotePipelineService {
         await this.addFollowUpIfMissing(tx, patientId, data.followUpDate);
       }
     });
+  }
+
+  /**
+   * The new vitals and red flags change the patient's risk, so score the patient again.
+   * Errors are only logged: the note is already PROCESSED, and the outer catch must not turn it
+   * back into PENDING. A doctor or admin can still ask for a new score (POST .../risk/recalculate).
+   */
+  private async queueRiskAssessment(patientId: string, noteId: string) {
+    try {
+      await this.risk.enqueue({ patientId, noteId });
+    } catch (error) {
+      this.logger.error(`Could not queue risk scoring for note ${noteId}: ${(error as Error).message}`);
+    }
   }
 
   /** The follow-up may already exist (entered by staff); never create the same day twice. */
