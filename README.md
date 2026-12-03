@@ -59,7 +59,7 @@ flowchart LR
 
     PG[("PostgreSQL 17<br/>Prisma 7")]
     Redis[("Redis<br/>queues")]
-    LLM["LLM<br/>Gemini · OpenAI · Mock"]
+    LLM["LLM<br/>Gemini · OpenAI · Ollama · Mock"]
     Mail["Email<br/>console or SMTP"]
     EHR["Other systems (EHR)<br/>FHIR R4 bundle"]
 
@@ -83,7 +83,7 @@ flowchart LR
 | Web | Next.js 16 (App Router), Tailwind 4 | server pages read data with the user's token; small client parts for live views |
 | Database | PostgreSQL 17 + Prisma 7 | relational data, transactions, advisory locks, `READ ONLY` transactions |
 | Jobs | Redis + BullMQ | slow LLM calls and emails never block a request; retries with backoff |
-| LLM | Gemini, OpenAI or offline Mock | one interface (`LlmProvider`); the Mock makes tests and demos free and repeatable |
+| LLM | Gemini, OpenAI, local Ollama or offline Mock | one interface (`LlmProvider`); the Mock makes tests and demos free and repeatable; Ollama keeps all text on your machine |
 | Validation | Zod (env, LLM output, tool arguments), class-validator (HTTP DTOs) | nothing from outside is trusted |
 
 ## How a note becomes an alert
@@ -244,6 +244,27 @@ pnpm dev                      # api on :4000, web on :3000
 
 Set `LLM_PROVIDER=gemini` or `openai` with an API key in `.env` to use a real model; `mock` needs no key.
 
+### A local model with Ollama (no key, nothing leaves your machine)
+
+[Ollama](https://ollama.com) runs open models locally and speaks the OpenAI API, so CareSignal uses its
+OpenAI provider with a different address. The `ollama` service is off unless you ask for it.
+
+```bash
+docker compose --profile ollama up -d ollama               # start Ollama
+docker compose exec ollama ollama pull qwen2.5:3b         # download the model once (~2 GB)
+```
+
+Then in `.env`: `LLM_PROVIDER=ollama`, `OLLAMA_MODEL=qwen2.5:3b`, `LLM_TIMEOUT_MS=120000`, and restart
+the api: `docker compose --profile ollama up -d --force-recreate api`.
+For `pnpm dev` (api outside Docker) the default `OLLAMA_BASE_URL=http://localhost:11434/v1` already points at it.
+
+What to expect: on a laptop CPU without a GPU, a 3B model takes tens of seconds per call, and small
+models make more mistakes with strict JSON and tool calls. The safety net is the same as for any model:
+Zod rejects bad output, the model gets one retry, then the note goes to *Needs review*; a bad tool
+call is refused. Bigger models (7B+) need about 8 GB of free memory and work much better with a GPU.
+`LLM_TIMEOUT_MS` must stay below 150 s, so two calls per note fit inside the 5-minute claim lease
+(the api refuses to start otherwise).
+
 ## Dashboard
 
 | Page | What it shows | Who |
@@ -317,9 +338,9 @@ live in `apps/api/src/modules/risk/risk.config.ts`.
 
 | Suite | What it covers | Count |
 |---|---|---|
-| API unit (Jest) | risk engine, alert dedupe, masking, extraction retries, guards, error filter, env validation, note text, tool schemas, mock extractor on all 15 seed notes, FHIR mapper (codes, units, references, ranges) | 190 |
+| API unit (Jest) | risk engine, LLM provider choice, alert dedupe, masking, extraction retries, guards, error filter, env validation, note text, tool schemas, mock extractor on all 15 seed notes, FHIR mapper (codes, units, references, ranges) | 194 |
 | API e2e (Jest + Supertest, real Postgres and Redis) | auth and roles, audit rows, note pipeline, risk, alerts with SSE and email, assistant, FHIR import (idempotent re-import, 400/403/413, background scoring) | 40 |
-| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF, SSE headers, FHIR media type), login redirect, SSE parser, formatting | 28 |
+| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF incl. Docker port mapping, SSE headers, FHIR media type), login redirect, SSE parser, formatting | 30 |
 
 ```bash
 pnpm --filter @caresignal/api test        # API unit
@@ -345,7 +366,7 @@ apps/
         auth, users, audit, patients, encounters
         notes/         upload, queue, pipeline, recovery sweep
         masking/       identifier masking before the LLM
-        llm/           provider interface, Gemini, OpenAI, Mock, extraction schema
+        llm/           provider interface, Gemini, OpenAI (+ Ollama), Mock, extraction schema
         risk/          pure engine + config, queue processor
         alerts/        dedupe, transitions, SSE events, HIGH email, MEDIUM digest
         mail/          console or SMTP transport

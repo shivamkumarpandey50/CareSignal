@@ -20,6 +20,15 @@ export function createLlmProvider(config: ConfigService<Env, true>): LlmProvider
     case 'openai':
       llm = new OpenAiProvider(config.get('OPENAI_API_KEY', { infer: true })!, config.get('OPENAI_MODEL', { infer: true }), timeout);
       break;
+    case 'ollama':
+      // Ollama needs no key, but the OpenAI client refuses an empty one.
+      llm = new OpenAiProvider(
+        'ollama',
+        config.get('OLLAMA_MODEL', { infer: true }),
+        timeout,
+        config.get('OLLAMA_BASE_URL', { infer: true }),
+      );
+      break;
     default:
       llm = new MockLlmProvider();
   }

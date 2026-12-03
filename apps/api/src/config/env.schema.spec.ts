@@ -32,6 +32,19 @@ describe('validateEnv', () => {
     expect(() => validateEnv(withoutDb)).toThrow(/DATABASE_URL/);
   });
 
+  it('runs a local Ollama model without any key, at localhost by default', () => {
+    const env = validateEnv({ ...base, LLM_PROVIDER: 'ollama' });
+    expect(env).toMatchObject({ OLLAMA_BASE_URL: 'http://localhost:11434/v1', OLLAMA_MODEL: 'qwen2.5:3b' });
+    expect(validateEnv({ ...base, LLM_PROVIDER: 'ollama', OLLAMA_BASE_URL: 'http://ollama:11434/v1' }).OLLAMA_BASE_URL).toBe(
+      'http://ollama:11434/v1',
+    );
+  });
+
+  it('refuses an LLM timeout so long that two calls would not fit in the note claim lease', () => {
+    expect(validateEnv({ ...base, LLM_TIMEOUT_MS: '140000' }).LLM_TIMEOUT_MS).toBe(140_000);
+    expect(() => validateEnv({ ...base, LLM_TIMEOUT_MS: '150000' })).toThrow(/LLM_TIMEOUT_MS/);
+  });
+
   it('needs the API key of the LLM provider that is chosen', () => {
     expect(() => validateEnv({ ...base, LLM_PROVIDER: 'gemini' })).toThrow(/GEMINI_API_KEY/);
     expect(() => validateEnv({ ...base, LLM_PROVIDER: 'openai' })).toThrow(/OPENAI_API_KEY/);

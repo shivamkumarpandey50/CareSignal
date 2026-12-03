@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { CLAIM_LEASE_MS } from '../modules/notes/notes.constants';
 
 // All environment variables the api reads, validated once at startup.
 // If anything is missing or wrong, the app refuses to start with a clear message
@@ -15,11 +16,15 @@ export const envSchema = z
     JWT_EXPIRES_IN: z.string().default('1h'),
     CORS_ORIGINS: z.string().default('http://localhost:3000'),
 
-    LLM_PROVIDER: z.enum(['mock', 'gemini', 'openai']).default('mock'),
+    // ollama = a model running on your own machine (no key, nothing leaves the machine).
+    LLM_PROVIDER: z.enum(['mock', 'gemini', 'openai', 'ollama']).default('mock'),
     GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
+    GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
     OPENAI_API_KEY: z.string().optional(),
     OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
+    // Ollama's OpenAI-compatible endpoint. In Docker the api reaches it as http://ollama:11434/v1.
+    OLLAMA_BASE_URL: z.url().default('http://localhost:11434/v1'),
+    OLLAMA_MODEL: z.string().min(1).default('qwen2.5:3b'),
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
 
     // How often the api looks for notes that were saved but never queued (or got stuck).
@@ -42,6 +47,15 @@ export const envSchema = z
     }
     if (env.LLM_PROVIDER === 'openai' && !env.OPENAI_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required when LLM_PROVIDER=openai' });
+    }
+    // One note job makes up to 2 LLM calls. If they could take longer than the claim lease,
+    // a second worker might take over a note that is still being processed.
+    if (env.LLM_TIMEOUT_MS * 2 >= CLAIM_LEASE_MS) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['LLM_TIMEOUT_MS'],
+        message: `must be below ${CLAIM_LEASE_MS / 2} ms (2 calls per note must fit in the ${CLAIM_LEASE_MS / 60_000}-minute claim lease)`,
+      });
     }
     if (env.MAIL_TRANSPORT === 'smtp' && !env.SMTP_URL) {
       ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'required when MAIL_TRANSPORT=smtp' });

@@ -46,6 +46,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-please}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
       LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      # Used only when LLM_PROVIDER=ollama: the ollama service below, by its service name.
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://ollama:11434/v1}
       SEED_ON_START: 'true'
     ports:
       - '4000:4000'
@@ -75,5 +77,20 @@ services:
       api:
         condition: service_healthy
 
+  # Optional local LLM. Off unless you ask for it:
+  #   docker compose --profile ollama up -d   (then pull a model once, see README)
+  ollama:
+    image: ollama/ollama:latest
+    profiles: ['ollama']
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m # keep the model in memory between calls; loading it takes seconds
+      OLLAMA_CONTEXT_LENGTH: 8192 # room for the prompt, the JSON schema and a long note
+      OLLAMA_NUM_PARALLEL: 1 # one request at a time: a laptop CPU cannot do more
+    ports:
+      - '11434:11434'
+    volumes:
+      - ollama:/root/.ollama # downloaded models survive restarts
+
 volumes:
   pgdata:
+  ollama:

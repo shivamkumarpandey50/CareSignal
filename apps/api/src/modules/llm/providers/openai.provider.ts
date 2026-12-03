@@ -6,6 +6,10 @@ import type {
 } from 'openai/resources/chat/completions';
 import type { ChatMessage, ChatRequest, ChatResult, LlmProvider, LlmRequest, ToolCall } from '../llm-provider';
 
+/**
+ * OpenAI, and anything that speaks the same API. Ollama does (at <host>/v1), so a local model
+ * needs only a different baseURL: the prompts, tools and Zod checks stay exactly the same.
+ */
 export class OpenAiProvider implements LlmProvider {
   private readonly client: OpenAI;
 
@@ -13,10 +17,11 @@ export class OpenAiProvider implements LlmProvider {
     apiKey: string,
     readonly model: string,
     timeoutMs: number,
+    baseURL?: string,
   ) {
     // maxRetries 0: the queue already retries the whole job with backoff.
     // Two retry layers would multiply into many more calls than we intend.
-    this.client = new OpenAI({ apiKey, timeout: timeoutMs, maxRetries: 0 });
+    this.client = new OpenAI({ apiKey, baseURL, timeout: timeoutMs, maxRetries: 0 });
   }
 
   async completeJson({ system, user }: LlmRequest): Promise<string> {

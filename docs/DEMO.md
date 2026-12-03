@@ -38,7 +38,7 @@ To reset everything later: `pnpm db:seed` (wipes and re-seeds the same synthetic
   **Import bundle**. Two patients arrive, Ravi Demo is scored HIGH within seconds (temperature sent
   in °F is stored as 38.3 °C), and three resources are listed as skipped with reasons. Import again:
   nothing new is created.
-- **Show the tests:** `pnpm --filter @caresignal/api test` (190 unit tests run in a few seconds).
+- **Show the tests:** `pnpm --filter @caresignal/api test` (194 unit tests run in a few seconds).
 
 ## Likely follow-up questions (short answers)
 
