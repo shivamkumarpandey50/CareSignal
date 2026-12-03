@@ -218,7 +218,7 @@ model Alert {
   reason           String // machine code, e.g. "LOW_SPO2"
   message          String // text shown in the UI
   status           AlertStatus @default(OPEN)
-  dedupeKey        String      @map("dedupe_key") // "<patientId>:<reason>"; NOT unique on purpose
+  dedupeKey        String      @map("dedupe_key") // "<patientId>:risk"; NOT unique on purpose (one row per alert over time)
   snoozedUntil     DateTime?   @map("snoozed_until")
   notifiedAt       DateTime?   @map("notified_at") // HIGH: email sent; MEDIUM: included in digest
   acknowledgedAt   DateTime?   @map("acknowledged_at")

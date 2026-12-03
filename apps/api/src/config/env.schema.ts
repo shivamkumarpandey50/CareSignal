@@ -24,6 +24,17 @@ export const envSchema = z
 
     // How often the api looks for notes that were saved but never queued (or got stuck).
     NOTES_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
+
+    // Alerts (M5)
+    ALERT_COOLDOWN_HOURS: z.coerce.number().positive().default(24),
+    DIGEST_CRON: z.string().min(1).default('0 8 * * *'), // every day at 08:00
+    DIGEST_TIMEZONE: z.string().min(1).default('Asia/Kolkata'),
+    // console = print emails to the api log (no real email is sent); smtp = send through SMTP_URL.
+    MAIL_TRANSPORT: z.enum(['console', 'smtp']).default('console'),
+    SMTP_URL: z.string().optional(),
+    MAIL_FROM: z.string().min(1).default('CareSignal <alerts@caresignal.test>'),
+    // Used for links in emails.
+    WEB_URL: z.url().default('http://localhost:3000'),
   })
   .superRefine((env, ctx) => {
     if (env.LLM_PROVIDER === 'gemini' && !env.GEMINI_API_KEY) {
@@ -31,6 +42,9 @@ export const envSchema = z
     }
     if (env.LLM_PROVIDER === 'openai' && !env.OPENAI_API_KEY) {
       ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required when LLM_PROVIDER=openai' });
+    }
+    if (env.MAIL_TRANSPORT === 'smtp' && !env.SMTP_URL) {
+      ctx.addIssue({ code: 'custom', path: ['SMTP_URL'], message: 'required when MAIL_TRANSPORT=smtp' });
     }
   });
 

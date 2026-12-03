@@ -15,7 +15,6 @@ export class RiskProcessor extends WorkerHost {
   async process(job: Job<RiskJobData>) {
     const assessment = await this.risk.assess(job.data.patientId);
     this.logger.log(`Patient ${job.data.patientId} scored ${assessment.score} (${assessment.tier})`);
-    // M5: alerts are created here from the new assessment.
     return { assessmentId: assessment.id, score: assessment.score, tier: assessment.tier };
   }
 

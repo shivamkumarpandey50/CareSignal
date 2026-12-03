@@ -4,6 +4,7 @@ import type { JobsOptions, Queue } from 'bullmq';
 import type { Prisma } from '../../generated/prisma/client';
 import { EncounterType, NoteStatus } from '../../generated/prisma/enums';
 import { PrismaService } from '../../prisma/prisma.service';
+import { AlertsService } from '../alerts/alerts.service';
 import { extractionSchema } from '../llm/extraction.schema';
 import { calculateRisk } from './risk-engine';
 import { RISK_CONFIG, type RiskConfig } from './risk.config';
@@ -35,6 +36,7 @@ const JOB_OPTIONS: JobsOptions = {
 export class RiskService {
   constructor(
     private readonly prisma: PrismaService,
+    private readonly alerts: AlertsService,
     @InjectQueue(RISK_QUEUE) private readonly queue: Queue<RiskJobData>,
   ) {}
 
@@ -63,14 +65,14 @@ export class RiskService {
     return patients.length;
   }
 
-  /** Calculates and saves a new RiskAssessment, and copies it to the patient row. */
+  /** Calculates and saves a new RiskAssessment, copies it to the patient row, and raises an alert if needed. */
   async assess(patientId: string, config: RiskConfig = RISK_CONFIG) {
     // Taken BEFORE reading the data: this is the moment the score describes.
     const assessedAt = new Date();
     const input = await this.loadInput(patientId, assessedAt);
     const result = calculateRisk(input, config);
 
-    return this.prisma.$transaction(async (tx) => {
+    const { assessment, alertChange } = await this.prisma.$transaction(async (tx) => {
       const assessment = await tx.riskAssessment.create({
         data: {
           patientId,
@@ -84,13 +86,19 @@ export class RiskService {
 
       // Newer-only update. Two jobs for the same patient can finish in any order; a job that
       // read older data must not overwrite the score of a job that read newer data.
-      await tx.patient.updateMany({
+      const { count: isCurrent } = await tx.patient.updateMany({
         where: { id: patientId, OR: [{ riskUpdatedAt: null }, { riskUpdatedAt: { lte: assessedAt } }] },
         data: { currentRiskTier: result.tier, currentRiskScore: result.score, riskUpdatedAt: assessedAt },
       });
 
-      return assessment;
+      // Alerts follow the patient's CURRENT risk: an assessment that is already out of date
+      // (a newer one is saved) raises nothing. Same transaction: assessment and alert together.
+      const alertChange = isCurrent ? await this.alerts.evaluate(tx, assessment, assessedAt) : null;
+      return { assessment, alertChange };
     });
+
+    await this.alerts.afterCommit(alertChange);
+    return assessment;
   }
 
   /** Reads everything the engine needs in one transaction, so all parts describe the same moment. */

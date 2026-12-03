@@ -5,8 +5,9 @@ without flooding doctors with alerts.
 
 > All data in this project is **synthetic**. No real patient information is used or stored.
 
-**Status:** Milestone 4 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
-and audit log (M2); note upload and AI extraction pipeline (M3); rule-based risk engine (M4) are done.
+**Status:** Milestone 5 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
+and audit log (M2); note upload and AI extraction pipeline (M3); rule-based risk engine (M4);
+tiered alerts with email, digest and live updates (M5) are done.
 The full README (architecture diagram, design decisions, demo script) comes in milestone 8.
 
 ## Stack
@@ -74,6 +75,12 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | POST | `/notes/:id/reprocess` | ADMIN | only for NEEDS_REVIEW or FAILED notes |
 | POST | `/patients/:id/risk/recalculate` | ADMIN, DOCTOR | queues a new score; returns **202** |
 | POST | `/risk/recalculate-all` | ADMIN | queues every patient (after rules change, or for the demo) |
+| GET | `/alerts?view=active&tier=&patientId=` | any | views: active, snoozed, resolved, all; HIGH first; audited |
+| GET | `/alerts/stream` | any | Server-Sent Events: `alert.created`, `alert.updated` |
+| POST | `/alerts/:id/acknowledge` | any | OPEN or SNOOZED only, else 409 |
+| POST | `/alerts/:id/snooze` | any | `{ minutes }` 15 to 10080 |
+| POST | `/alerts/:id/resolve` | any | |
+| POST | `/alerts/digest/send` | ADMIN | send the MEDIUM digest now |
 
 Every error has the same shape:
 `{ statusCode, error, message, path, timestamp, requestId }`.
@@ -105,6 +112,23 @@ Use `LLM_PROVIDER=mock` to run without an API key.
 
 > These rules are a simplified demo, not a clinically validated score.
 
+## Alerts (M5)
+
+| Tier | What happens |
+|---|---|
+| HIGH | alert + email right away (queued, retried) |
+| MEDIUM | alert + one daily digest email (`DIGEST_CRON`, default 08:00 Asia/Kolkata) |
+| LOW | no alert; shown on the dashboard only |
+
+- **No flooding:** one alert stream per patient (`dedupeKey = <patientId>:risk`). While an alert is
+  active, new scores add nothing. After it is resolved, the same alert is not raised again for
+  `ALERT_COOLDOWN_HOURS` (24). MEDIUM -> HIGH is an escalation and always gets through.
+- The alert is saved in the same transaction as the risk assessment; a Postgres advisory lock stops
+  two jobs from creating the same alert at the same moment.
+- Emails never contain patient names or MRNs, only a link to the app. With `MAIL_TRANSPORT=console`
+  emails are printed in the api log instead of being sent.
+- Live updates use Server-Sent Events with the normal Bearer token (read with `fetch`, not `EventSource`).
+
 ## Tests
 
 ```bash
@@ -124,7 +148,7 @@ apps/
       prisma/          PrismaService (one shared connection pool)
       health/          GET /health
       common/          error filter, guards, decorators, request logger, pagination
-      modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk
+      modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk, alerts, mail
     test/              e2e tests
   web/                 Next.js dashboard
 docker-compose.yml     postgres, redis, api, web

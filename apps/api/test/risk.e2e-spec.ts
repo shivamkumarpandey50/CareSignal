@@ -66,6 +66,8 @@ describe('Risk scoring (e2e)', () => {
   });
 
   afterAll(async () => {
+    // Alerts point to assessments, so they go first.
+    await prisma.alert.deleteMany({ where: { patientId, createdAt: { gte: startedAt } } });
     await prisma.riskAssessment.deleteMany({ where: { patientId, createdAt: { gte: startedAt } } });
     await prisma.patient.update({ where: { id: patientId }, data: before });
     await app.close();
