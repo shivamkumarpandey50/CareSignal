@@ -1,59 +1,225 @@
 # CareSignal
 
-Turns hospital patient data and discharge notes into risk scores and **tiered alerts** for care teams,
-without flooding doctors with alerts.
+[![CI](https://github.com/shivamkumarpandey50/CareSignal/actions/workflows/ci.yml/badge.svg)](https://github.com/shivamkumarpandey50/CareSignal/actions/workflows/ci.yml)
+
+Turns hospital patient data and discharge notes into **explainable risk scores** and **tiered alerts**
+for care teams, without flooding doctors with alerts.
 
 > All data in this project is **synthetic**. No real patient information is used or stored.
+> The risk rules are a simplified demo, not a clinically validated score.
 
-**Status:** Milestone 7 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
-and audit log (M2); note upload and AI extraction pipeline (M3); rule-based risk engine (M4);
-tiered alerts with email, digest and live updates (M5); read-only AI assistant (M6);
-Next.js dashboard (M7) are done.
-The full README (architecture diagram, design decisions, demo script) comes in milestone 8.
+**The problem:** after discharge, some patients get worse at home and come back to hospital. The
+warning signs are often already written in the discharge note (low oxygen, missed medicines, lives
+alone), but nobody reads every note again. And when a system *does* raise alerts, it raises so many
+that people stop reading them (alert fatigue).
 
-## Stack
+**What CareSignal does:**
+1. Reads discharge notes with an LLM (names masked first) and turns them into checked, structured data.
+2. Scores every patient with transparent rules: each point in the score has a reason you can read.
+3. Raises **one** alert per patient, at the right level: HIGH is emailed now, MEDIUM goes into a
+   daily digest, LOW stays on the dashboard. No repeats, a cooldown after resolving.
+4. Gives the care team a live dashboard and a read-only AI assistant ("Which high risk patients
+   missed their follow-up?").
 
-| Area | Choice |
-|---|---|
-| API | NestJS 12, TypeScript |
-| Web | Next.js 16 (App Router), Tailwind CSS 4 |
-| Database | PostgreSQL 17 + Prisma 7 |
-| Jobs | Redis + BullMQ |
-| LLM | Gemini, OpenAI or a Mock (`LLM_PROVIDER`), output checked with Zod |
-| Monorepo | pnpm workspaces |
+60-second walkthrough: [docs/DEMO.md](docs/DEMO.md).
 
-## Run everything (one command)
+## Contents
+
+- [Architecture](#architecture)
+- [How a note becomes an alert](#how-a-note-becomes-an-alert)
+- [Key design decisions](#key-design-decisions)
+- [Security and privacy](#security-and-privacy)
+- [Run it](#run-it)
+- [Dashboard](#dashboard)
+- [API](#api)
+- [Tests and CI](#tests-and-ci)
+- [Project layout](#project-layout)
+- [Limits and next steps](#limits-and-next-steps)
+
+## Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser<br/>(no token in JS)"]
+
+    subgraph Web["Next.js 16 web app"]
+        Pages["Server pages"]
+        BFF["/api/backend proxy<br/>cookie → Bearer"]
+    end
+
+    subgraph API["NestJS 12 API"]
+        REST["REST + SSE<br/>guards, audit"]
+        Workers["BullMQ workers<br/>notes · risk · alerts"]
+        Engine["Risk engine<br/>pure function"]
+        Mask["Masking"]
+    end
+
+    PG[("PostgreSQL 17<br/>Prisma 7")]
+    Redis[("Redis<br/>queues")]
+    LLM["LLM<br/>Gemini · OpenAI · Mock"]
+    Mail["Email<br/>console or SMTP"]
+
+    Browser -- "httpOnly cookie" --> Pages
+    Browser -- "fetch + SSE" --> BFF
+    Pages -- Bearer --> REST
+    BFF -- Bearer --> REST
+    REST --> PG
+    REST -- "add job" --> Redis
+    Redis --> Workers
+    Workers --> Mask --> LLM
+    Workers --> Engine
+    Workers --> PG
+    Workers --> Mail
+```
+
+| Part | Choice | Why |
+|---|---|---|
+| API | NestJS 12, TypeScript | modules, guards and DI keep auth, audit and roles in one place |
+| Web | Next.js 16 (App Router), Tailwind 4 | server pages read data with the user's token; small client parts for live views |
+| Database | PostgreSQL 17 + Prisma 7 | relational data, transactions, advisory locks, `READ ONLY` transactions |
+| Jobs | Redis + BullMQ | slow LLM calls and emails never block a request; retries with backoff |
+| LLM | Gemini, OpenAI or offline Mock | one interface (`LlmProvider`); the Mock makes tests and demos free and repeatable |
+| Validation | Zod (env, LLM output, tool arguments), class-validator (HTTP DTOs) | nothing from outside is trusted |
+
+## How a note becomes an alert
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor C as Coordinator
+    participant API
+    participant Q as Redis queues
+    participant W as Workers
+    participant L as LLM
+    participant DB as Postgres
+    actor D as Doctor
+
+    C->>API: POST /notes (text or .pdf)
+    API->>DB: save note PENDING (same text twice = same note)
+    API->>Q: job "extract-note"
+    API-->>C: 202 Accepted + statusUrl
+    Q->>W: extract-note
+    W->>W: mask name, MRN, phone, email
+    W->>L: masked text + JSON schema
+    L-->>W: JSON
+    W->>W: Zod check (1 retry, then NEEDS_REVIEW)
+    W->>DB: vitals + follow-up + PROCESSED (one transaction)
+    W->>Q: job "assess-patient"
+    Q->>W: assess-patient
+    W->>W: calculateRisk() → score, tier, factors
+    W->>DB: assessment + patient score + alert decision (one transaction, advisory lock)
+    W-->>D: SSE "alert.created" (dashboard updates live)
+    W->>Q: HIGH → job "notify-high"
+    Q->>W: notify-high
+    W-->>D: email with a link only, no patient details
+```
+
+### Alert life cycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> OPEN: score reaches MEDIUM or HIGH
+    OPEN --> ACKNOWLEDGED: acknowledge
+    OPEN --> SNOOZED: snooze 15 min to 7 days
+    ACKNOWLEDGED --> SNOOZED: snooze
+    SNOOZED --> ACKNOWLEDGED: acknowledge
+    SNOOZED --> SNOOZED: snooze again
+    OPEN --> RESOLVED: resolve
+    ACKNOWLEDGED --> RESOLVED: resolve
+    SNOOZED --> RESOLVED: resolve
+    RESOLVED --> [*]
+    note right of RESOLVED
+        Same patient again within 24 h: no new alert (cooldown)
+        MEDIUM → HIGH: always a new alert (escalation)
+    end note
+```
+
+A snoozed alert whose time is over shows up in the "active" view again. Any other change returns
+**409 Conflict**: the status check and the update are one SQL statement, so two people clicking at
+once cannot both win.
+
+## Key design decisions
+
+| Decision | Why | Trade-off |
+|---|---|---|
+| **Rules engine, not an ML model, for the score** | every point has a reason a doctor can check ("SpO2 89% (below 92%) +3"); weights live in one config file with a version saved on each score | less accurate than a trained model; the weights are not clinically validated |
+| **LLM only extracts, never decides** | the model turns free text into data; Zod checks it; the deterministic engine decides the risk | needs a good schema; free-text nuance outside the schema is lost |
+| **202 + queue for notes** | LLM calls take seconds and can fail; the request returns at once and the job retries with backoff | the UI must poll for the result |
+| **Side effects only after commit** | SSE events and emails are sent after the transaction commits, so nobody is told about data that was rolled back | a crash between commit and send could lose a notification, so a sweep re-queues unsent HIGH emails |
+| **One alert stream per patient (`dedupeKey`)** + advisory lock | no duplicate alerts, even when two jobs score the same patient at once | per-patient, not per-problem: two different problems share one alert |
+| **Newer-only score update** | `WHERE riskUpdatedAt <= assessedAt`, so a slow old job can never overwrite a newer score | scores can be computed and then discarded |
+| **SSE, not WebSocket** | updates only go server → browser; SSE is plain HTTP and reconnects simply | one-way only; with several API instances the in-memory event bus must become Redis pub/sub |
+| **Backend-for-Frontend auth** | the JWT lives in an httpOnly cookie, so injected JavaScript (XSS) cannot steal it | needs a proxy route and a CSRF check |
+| **Assistant uses tools, not SQL** | the model can only call five read-only functions with strictly checked arguments, inside a `READ ONLY` transaction | it can answer only what the tools cover |
+
+## Security and privacy
+
+- **Synthetic data only.** Faker with a fixed seed; the seed refuses to run when `NODE_ENV=production`.
+- **Minimum necessary:** list views leave out the phone number; SSE events carry no names; emails contain only a link.
+- **Masking before any LLM call:** patient name (and its parts), MRNs, phone numbers and emails become tokens like `[PATIENT_NAME_1]`.
+- **Assistant:** the model only sees `PATIENT_1`, `PATIENT_2`…; real names are filled in for the doctor afterwards, and that is audited.
+- **Audit log:** every read of patient data (lists, details, timelines, notes, alerts, assistant answers) and every change writes a row: who, what, when, IP.
+- **Auth:** bcrypt hashes; the same error and the same timing for an unknown email and a wrong password; login limited to 5 attempts per minute per IP; roles checked by a guard on every route.
+- **Web:** token in an httpOnly, `SameSite=Lax` cookie; POSTs from another origin are refused; `helmet` on the API.
+- **Config:** every environment variable is validated at startup; secrets only in `.env` (not committed), see `.env.example`.
+
+## Run it
+
+### Everything in Docker (one command)
 
 Needs Docker Desktop.
 
 ```bash
+cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
 docker compose up --build
 ```
 
-- Web: http://localhost:3000
+- Web: http://localhost:3000 (change `WEB_HOST_PORT` in `.env` if 3000 is taken)
 - API health: http://localhost:4000/health
 
-On first start the api container applies migrations and seeds the empty database.
-Restarting the stack keeps your data.
-
-## Run locally for development
-
-Needs Node 22 and pnpm (`corepack enable pnpm`).
-
-```bash
-cp .env.example .env          # Windows PowerShell: Copy-Item .env.example .env
-pnpm install
-pnpm infra:up                 # only Postgres + Redis in Docker
-pnpm db:generate              # generate the Prisma client
-pnpm db:migrate               # apply migrations
-pnpm db:seed                  # wipe and re-seed synthetic data
-pnpm dev                      # api on :4000, web on :3000
-```
+On first start the api container applies migrations and seeds the empty database, then the
+workers score all patients. Restarting the stack keeps your data.
 
 Demo logins (password from `SEED_USER_PASSWORD`, default `Demo@12345`):
 `admin@caresignal.test`, `doctor@caresignal.test`, `coordinator@caresignal.test`.
 
-## API (so far)
+### Local development
+
+Needs Node 22 and pnpm (`corepack enable pnpm`).
+
+```bash
+cp .env.example .env
+pnpm install
+pnpm infra:up                 # only Postgres + Redis in Docker
+pnpm db:generate              # generate the Prisma client
+pnpm db:migrate               # apply migrations
+pnpm db:seed                  # wipe and re-seed synthetic data, queue risk scoring
+pnpm dev                      # api on :4000, web on :3000
+```
+
+Set `LLM_PROVIDER=gemini` or `openai` with an API key in `.env` to use a real model; `mock` needs no key.
+
+## Dashboard
+
+| Page | What it shows | Who |
+|---|---|---|
+| `/` Overview | alert and risk counts, risk mix, newest HIGH alerts, highest risk patients | all |
+| `/patients` | search by name or MRN, filter by tier, highest risk first | all |
+| `/patients/:id` | score gauge, why this score, latest vitals, follow-up, timeline, "Recalculate risk" | all (recalculate: ADMIN, DOCTOR) |
+| `/alerts` | live board: acknowledge, snooze, resolve; opens the alert from an email link | all |
+| `/notes` | recent notes; paste or upload a note and watch it being processed | all (upload: ADMIN, COORDINATOR) |
+| `/assistant` | ask questions, see the tools it used and links to patients | ADMIN, DOCTOR |
+
+How the web app talks to the API:
+- `/api/auth/login` calls the API and stores the token in the httpOnly cookie; the response body has no token.
+- Server pages read the cookie and call the API directly. Client components call `/api/backend/...`,
+  which adds `Authorization: Bearer <token>` and streams the answer back (SSE included).
+- `src/proxy.ts` sends users without a valid cookie to `/login`. Hiding a menu item is only for a
+  clean UI; the API checks roles on every request.
+- The API trusts `X-Forwarded-For` only from loopback and private networks, so rate limits and the
+  audit log see the user's IP, not the web server's.
+
+## API
 
 Every route needs `Authorization: Bearer <token>` except the ones marked public.
 
@@ -63,7 +229,7 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | POST | `/auth/login` | public | 5 attempts / minute / IP |
 | GET | `/auth/me` | any | |
 | GET | `/users` | ADMIN | |
-| GET | `/patients?search=&tier=&page=&pageSize=` | any | audited: one row per patient shown |
+| GET | `/patients?search=&tier=&page=&pageSize=` | any | highest risk first; audited |
 | GET | `/patients/:id` | any | summary, latest risk and vitals; audited |
 | GET | `/patients/:id/timeline` | any | encounters, notes, vitals, risk, follow-ups; audited |
 | POST | `/patients` | ADMIN, COORDINATOR | |
@@ -75,137 +241,87 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | GET | `/notes/:id` | any | status, extracted data, last error; audited |
 | POST | `/notes/:id/reprocess` | ADMIN | only for NEEDS_REVIEW or FAILED notes |
 | POST | `/patients/:id/risk/recalculate` | ADMIN, DOCTOR | queues a new score; returns **202** |
-| POST | `/risk/recalculate-all` | ADMIN | queues every patient (after rules change, or for the demo) |
+| POST | `/risk/recalculate-all` | ADMIN | queues every patient (after a rules change) |
 | GET | `/alerts?view=active&tier=&patientId=` | any | views: active, snoozed, resolved, all; HIGH first; audited |
-| GET | `/alerts/stream` | any | Server-Sent Events: `alert.created`, `alert.updated` |
-| POST | `/alerts/:id/acknowledge` | any | OPEN or SNOOZED only, else 409 |
+| GET | `/alerts/stream` | any | Server-Sent Events: `alert.created`, `alert.updated`, `ping` |
+| POST | `/alerts/:id/acknowledge` | any | 409 if not allowed from the current status |
 | POST | `/alerts/:id/snooze` | any | `{ minutes }` 15 to 10080 |
 | POST | `/alerts/:id/resolve` | any | |
 | POST | `/alerts/digest/send` | ADMIN | send the MEDIUM digest now |
 | POST | `/assistant/ask` | ADMIN, DOCTOR | `{ question }`; 10 per minute per user |
 
-Every error has the same shape:
-`{ statusCode, error, message, path, timestamp, requestId }`.
+Every error has the same shape: `{ statusCode, error, message, path, timestamp, requestId }`.
 
-## Note pipeline (M3)
+### Risk rules (`rules-v1`)
 
-1. `POST /notes` saves the note as `PENDING` (the same text for the same patient is not saved twice)
-   and puts a job on the BullMQ `notes` queue (job id = note id).
-2. The worker claims the note (`PROCESSING`, with a 5 minute lease) and **masks** names, MRNs, phones
-   and emails as tokens like `[PATIENT_NAME_1]` before anything is sent to the LLM.
-3. The LLM answer is checked with Zod. Invalid answer: one retry with the error in the prompt,
-   then `NEEDS_REVIEW`. Network or provider error: BullMQ retries 3 times, then `FAILED`.
-4. Valid answer: vitals and the follow-up date are saved in one transaction, note becomes `PROCESSED`.
-5. A recovery sweep re-queues notes that were saved but never queued (for example Redis was down).
-
-Use `LLM_PROVIDER=mock` to run without an API key.
-
-## Risk engine (M4)
-
-- `risk-engine.ts` is a **pure function**: `calculateRisk(input, config)` returns
-  `{ score, tier, factors }`. No database, no clock, so it is fully unit tested.
-- All weights and limits are in `risk.config.ts`; its `version` is saved with every score.
-- Rules: low SpO2, fast breathing, low/high BP, fast heart rate, fever, high glucose, age,
-  several chronic conditions, admissions in the last 30 days, overdue follow-ups, red flags from the note.
-- Tiers: score 0-3 LOW, 4-6 MEDIUM, 7+ HIGH.
-- After a note is processed, a separate `risk` queue job scores the patient. The new
-  `RiskAssessment` and the copy on the patient row are saved in one transaction, and an older
-  score can never overwrite a newer one.
-
-> These rules are a simplified demo, not a clinically validated score.
-
-## Alerts (M5)
-
-| Tier | What happens |
+| Factor | Points |
 |---|---|
-| HIGH | alert + email right away (queued, retried) |
-| MEDIUM | alert + one daily digest email (`DIGEST_CRON`, default 08:00 Asia/Kolkata) |
-| LOW | no alert; shown on the dashboard only |
+| SpO2 below 92% | 3 |
+| 2+ admissions in the last 30 days | 3 |
+| Respiratory rate 22+, systolic BP below 100, age 75+, overdue follow-up | 2 each |
+| Systolic BP 180+, heart rate above 100, temperature 38+ °C, glucose 250+ mg/dL, age 65-74, 2+ chronic conditions, 1 recent admission | 1 each |
+| Red flags from the latest note | 1 each, at most 2 |
 
-- **No flooding:** one alert stream per patient (`dedupeKey = <patientId>:risk`). While an alert is
-  active, new scores add nothing. After it is resolved, the same alert is not raised again for
-  `ALERT_COOLDOWN_HOURS` (24). MEDIUM -> HIGH is an escalation and always gets through.
-- The alert is saved in the same transaction as the risk assessment; a Postgres advisory lock stops
-  two jobs from creating the same alert at the same moment.
-- Emails never contain patient names or MRNs, only a link to the app. With `MAIL_TRANSPORT=console`
-  emails are printed in the api log instead of being sent.
-- Live updates use Server-Sent Events with the normal Bearer token (read with `fetch`, not `EventSource`).
+Score 0-3 = LOW, 4-6 = MEDIUM, 7+ = HIGH. Vitals and admissions count for 30 days. All numbers
+live in `apps/api/src/modules/risk/risk.config.ts`.
 
-## AI assistant (M6)
+## Tests and CI
 
-Ask questions like *"Which high risk patients missed their follow-up?"* or
-*"Why is the top high risk patient high risk?"*. The model answers by calling our tools:
-
-| Tool | What it reads |
-|---|---|
-| `list_patients` | patients by risk score, optional tier |
-| `find_overdue_high_risk_patients` | HIGH risk + a follow-up past its due date |
-| `get_patient_risk` | one patient: score, factors, latest vitals, next follow-up |
-| `list_open_alerts` | alerts that still need attention |
-| `get_alert_summary` | counts only |
-
-Safety is in code, not only in the prompt:
-- **Read-only:** only read tools exist, and each runs in a Postgres `READ ONLY` transaction.
-- **No identities to the model:** patients are `PATIENT_1`, `PATIENT_2`...; names, MRNs and ids never
-  leave our system. The doctor gets the real names back, and that read is audited.
-- **Untrusted model output:** tool arguments are checked with Zod (strict); unknown tools are refused;
-  at most 5 steps per question.
-- Works with Gemini, OpenAI or the offline mock (`LLM_PROVIDER`).
-
-## Dashboard (M7)
-
-| Page | What it shows | Who |
+| Suite | What it covers | Count |
 |---|---|---|
-| `/` Overview | alert and risk counts, newest HIGH alerts, highest risk patients | all |
-| `/patients` | search by name or MRN, filter by tier, highest risk first | all |
-| `/patients/:id` | why this score (factors), latest vitals, follow-up, timeline, "Recalculate risk" | all (recalculate: ADMIN, DOCTOR) |
-| `/alerts` | live board: acknowledge, snooze, resolve; opens the alert from an email link | all |
-| `/notes` | recent notes; paste or upload a note and watch it being processed | all (upload: ADMIN, COORDINATOR) |
-| `/assistant` | ask questions, see the tools it used and links to patients | ADMIN, DOCTOR |
-
-**How login works (Backend-for-Frontend):**
-- The browser never holds the JWT in JavaScript. `/api/auth/login` on the Next.js server calls the
-  api and stores the token in an **httpOnly** cookie (`SameSite=Lax`, `Secure` on https).
-- Server pages read the cookie and call the api directly. Client components call
-  `/api/backend/...`, a small proxy that adds `Authorization: Bearer <token>` and forwards the request
-  (including the SSE stream). POST requests from another origin are refused (CSRF check).
-- `src/proxy.ts` sends users without a valid cookie to `/login`. The api still checks every request;
-  hiding a menu item is only for a clean UI.
-- The api trusts `X-Forwarded-For` only from loopback and private networks, so login rate limits and
-  the audit log see the real user IP, not the web server's.
-
-After `pnpm db:seed`, patients without notes are queued for scoring at once; patients with a note
-are scored after the note is processed. Start the api so its workers can do this.
-
-## Tests
+| API unit (Jest) | risk engine, alert dedupe, masking, extraction retries, guards, error filter, env validation, note text, tool schemas, mock extractor on all 15 seed notes | 149 |
+| API e2e (Jest + Supertest, real Postgres and Redis) | auth and roles, audit rows, note pipeline, risk, alerts with SSE and email, assistant | 32 |
+| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF, SSE headers), login redirect, SSE parser, formatting | 27 |
 
 ```bash
-pnpm --filter @caresignal/api test        # unit tests
-pnpm --filter @caresignal/api test:e2e    # e2e, needs `pnpm infra:up` and `pnpm db:seed`
+pnpm --filter @caresignal/api test        # API unit
+pnpm --filter @caresignal/api test:e2e    # needs `pnpm infra:up` and `pnpm db:seed`
 pnpm --filter @caresignal/api typecheck
-pnpm --filter @caresignal/web build       # also typechecks the web app
+pnpm --filter @caresignal/web test        # web unit
+pnpm --filter @caresignal/web build       # also type-checks the web app
 ```
+
+GitHub Actions ([.github/workflows/ci.yml](.github/workflows/ci.yml)) runs all of the above on every
+push and pull request, with throwaway Postgres and Redis services and the mock LLM, so no secrets are needed.
 
 ## Project layout
 
 ```
 apps/
   api/                 NestJS backend
-    prisma/            schema, migrations, seed (+ 15 sample discharge notes)
+    prisma/            schema, migrations, seed (+ 15 synthetic discharge notes)
     src/
       config/          env validation (Zod)
-      prisma/          PrismaService (one shared connection pool)
-      health/          GET /health
       common/          error filter, guards, decorators, request logger, pagination
-      modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk, alerts, mail, assistant
+      modules/
+        auth, users, audit, patients, encounters
+        notes/         upload, queue, pipeline, recovery sweep
+        masking/       identifier masking before the LLM
+        llm/           provider interface, Gemini, OpenAI, Mock, extraction schema
+        risk/          pure engine + config, queue processor
+        alerts/        dedupe, transitions, SSE events, HIGH email, MEDIUM digest
+        mail/          console or SMTP transport
+        assistant/     tool-calling loop, read-only tools, patient refs
     test/              e2e tests
   web/                 Next.js dashboard
     src/
-      app/(app)/       pages behind login (overview, patients, alerts, notes, assistant)
-      app/api/         login/logout routes and the /api/backend proxy
+      app/(app)/       pages behind login
+      app/api/         login/logout and the /api/backend proxy
       app/login/       login page
-      components/      nav, badges, small UI pieces, patient picker
+      components/      nav, icons, badges, UI kit, patient picker
       lib/             server and client API helpers, SSE reader, types, formatting
       proxy.ts         redirects to /login when the cookie is missing or expired
+docs/DEMO.md           60-second demo script
 docker-compose.yml     postgres, redis, api, web
 ```
+
+## Limits and next steps
+
+- **Not clinically validated.** The weights are examples. A real deployment would calibrate them on
+  outcome data (for example 30-day readmission) and track precision and recall per tier.
+- **One API instance.** The SSE event bus is in memory; more instances need Redis pub/sub.
+- **Scanned PDFs** (images without a text layer) are rejected; OCR is out of scope.
+- **Names typed into the assistant** by the doctor are sent to the model; only MRNs, phones and
+  emails in the question are masked.
+- **Phase 2:** import patients, encounters and observations from **FHIR R4** bundles, so CareSignal
+  can sit next to a real EHR instead of its own seed data.
