@@ -1,16 +1,18 @@
+import { BullModule } from '@nestjs/bullmq';
 import { type MiddlewareConsumer, Module, type NestModule } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
+import { ConfigModule, ConfigService } from '@nestjs/config';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { JwtAuthGuard } from './common/guards/jwt-auth.guard';
 import { RolesGuard } from './common/guards/roles.guard';
 import { RequestLoggerMiddleware } from './common/middleware/request-logger.middleware';
-import { validateEnv } from './config/env.schema';
+import { type Env, validateEnv } from './config/env.schema';
 import { HealthController } from './health/health.controller';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EncountersModule } from './modules/encounters/encounters.module';
+import { NotesModule } from './modules/notes/notes.module';
 import { PatientsModule } from './modules/patients/patients.module';
 import { UsersModule } from './modules/users/users.module';
 import { PrismaModule } from './prisma/prisma.module';
@@ -26,12 +28,20 @@ import { PrismaModule } from './prisma/prisma.module';
     // Limits are set per route with @Throttle (login now, the assistant in M6).
     // In-memory counters are fine for one api instance; with several, store them in Redis.
     ThrottlerModule.forRoot([{ name: 'default', ttl: 60_000, limit: 100 }]),
+    BullModule.forRootAsync({
+      inject: [ConfigService],
+      useFactory: (config: ConfigService<Env, true>) => ({
+        // maxRetriesPerRequest: null is required by BullMQ workers (they block on Redis waiting for jobs).
+        connection: { url: config.get('REDIS_URL', { infer: true }), maxRetriesPerRequest: null },
+      }),
+    }),
     PrismaModule,
     AuditModule,
     AuthModule,
     UsersModule,
     PatientsModule,
     EncountersModule,
+    NotesModule,
   ],
   controllers: [HealthController],
   providers: [

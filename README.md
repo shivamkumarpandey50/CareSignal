@@ -5,8 +5,8 @@ without flooding doctors with alerts.
 
 > All data in this project is **synthetic**. No real patient information is used or stored.
 
-**Status:** Milestone 2 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
-and audit log (M2) are done.
+**Status:** Milestone 3 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
+and audit log (M2); note upload and AI extraction pipeline (M3) are done.
 The full README (architecture diagram, design decisions, demo script) comes in milestone 8.
 
 ## Stack
@@ -16,7 +16,8 @@ The full README (architecture diagram, design decisions, demo script) comes in m
 | API | NestJS 12, TypeScript |
 | Web | Next.js 16 (App Router), Tailwind CSS 4 |
 | Database | PostgreSQL 17 + Prisma 7 |
-| Jobs | Redis + BullMQ (from M3) |
+| Jobs | Redis + BullMQ |
+| LLM | Gemini, OpenAI or a Mock (`LLM_PROVIDER`), output checked with Zod |
 | Monorepo | pnpm workspaces |
 
 ## Run everything (one command)
@@ -66,9 +67,27 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | POST | `/patients` | ADMIN, COORDINATOR | |
 | GET | `/patients/:patientId/encounters` | any | audited |
 | POST | `/patients/:patientId/encounters` | ADMIN, COORDINATOR | |
+| POST | `/notes` | ADMIN, COORDINATOR | JSON `{ patientId, text }`; returns **202** and a `statusUrl` |
+| POST | `/notes/upload` | ADMIN, COORDINATOR | multipart `file` (.txt or .pdf, max 2 MB) + `patientId` |
+| GET | `/notes?patientId=&status=` | any | audited |
+| GET | `/notes/:id` | any | status, extracted data, last error; audited |
+| POST | `/notes/:id/reprocess` | ADMIN | only for NEEDS_REVIEW or FAILED notes |
 
 Every error has the same shape:
 `{ statusCode, error, message, path, timestamp, requestId }`.
+
+## Note pipeline (M3)
+
+1. `POST /notes` saves the note as `PENDING` (the same text for the same patient is not saved twice)
+   and puts a job on the BullMQ `notes` queue (job id = note id).
+2. The worker claims the note (`PROCESSING`, with a 5 minute lease) and **masks** names, MRNs, phones
+   and emails as tokens like `[PATIENT_NAME_1]` before anything is sent to the LLM.
+3. The LLM answer is checked with Zod. Invalid answer: one retry with the error in the prompt,
+   then `NEEDS_REVIEW`. Network or provider error: BullMQ retries 3 times, then `FAILED`.
+4. Valid answer: vitals and the follow-up date are saved in one transaction, note becomes `PROCESSED`.
+5. A recovery sweep re-queues notes that were saved but never queued (for example Redis was down).
+
+Use `LLM_PROVIDER=mock` to run without an API key.
 
 ## Tests
 
@@ -89,7 +108,7 @@ apps/
       prisma/          PrismaService (one shared connection pool)
       health/          GET /health
       common/          error filter, guards, decorators, request logger, pagination
-      modules/         auth, users, audit, patients, encounters
+      modules/         auth, users, audit, patients, encounters, notes, masking, llm
     test/              e2e tests
   web/                 Next.js dashboard
 docker-compose.yml     postgres, redis, api, web

@@ -17,7 +17,13 @@ export const envSchema = z
 
     LLM_PROVIDER: z.enum(['mock', 'gemini', 'openai']).default('mock'),
     GEMINI_API_KEY: z.string().optional(),
+    GEMINI_MODEL: z.string().min(1).default('gemini-2.5-flash'),
     OPENAI_API_KEY: z.string().optional(),
+    OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
+    LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
+
+    // How often the api looks for notes that were saved but never queued (or got stuck).
+    NOTES_SWEEP_INTERVAL_MS: z.coerce.number().int().positive().default(60_000),
   })
   .superRefine((env, ctx) => {
     if (env.LLM_PROVIDER === 'gemini' && !env.GEMINI_API_KEY) {

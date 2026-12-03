@@ -5,4 +5,6 @@ allowBuilds:
   '@prisma/engines': true
   '@swc/core': false
   esbuild: true
+  msgpackr-extract: false
   prisma: true
+  protobufjs: false

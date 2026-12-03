@@ -143,6 +143,9 @@ model ClinicalNote {
   model        String? // which model produced `extracted`, or "mock"
   attempts     Int        @default(0)
   lastError    String?    @map("last_error")
+  // When a worker set status=PROCESSING. A claim older than the lease time is treated as
+  // abandoned (worker crashed) and may be taken over, so a note can never stay stuck.
+  claimedAt    DateTime?  @map("claimed_at")
   processedAt  DateTime?  @map("processed_at")
   createdAt    DateTime   @default(now()) @map("created_at")
 
