@@ -20,6 +20,8 @@ that people stop reading them (alert fatigue).
    daily digest, LOW stays on the dashboard. No repeats, a cooldown after resolving.
 4. Gives the care team a live dashboard and a read-only AI assistant ("Which high risk patients
    missed their follow-up?").
+5. Imports patients, conditions, admissions and vitals from other hospital systems as **FHIR R4**
+   bundles, and scores the imported patients straight away.
 
 60-second walkthrough: [docs/DEMO.md](docs/DEMO.md).
 
@@ -27,6 +29,7 @@ that people stop reading them (alert fatigue).
 
 - [Architecture](#architecture)
 - [How a note becomes an alert](#how-a-note-becomes-an-alert)
+- [FHIR R4 import](#fhir-r4-import)
 - [Key design decisions](#key-design-decisions)
 - [Security and privacy](#security-and-privacy)
 - [Run it](#run-it)
@@ -58,11 +61,13 @@ flowchart LR
     Redis[("Redis<br/>queues")]
     LLM["LLM<br/>Gemini · OpenAI · Mock"]
     Mail["Email<br/>console or SMTP"]
+    EHR["Other systems (EHR)<br/>FHIR R4 bundle"]
 
     Browser -- "httpOnly cookie" --> Pages
     Browser -- "fetch + SSE" --> BFF
     Pages -- Bearer --> REST
     BFF -- Bearer --> REST
+    EHR -- "POST /fhir/import" --> REST
     REST --> PG
     REST -- "add job" --> Redis
     Redis --> Workers
@@ -138,6 +143,45 @@ A snoozed alert whose time is over shows up in the "active" view again. Any othe
 **409 Conflict**: the status check and the update are one SQL statement, so two people clicking at
 once cannot both win.
 
+## FHIR R4 import
+
+[FHIR](https://hl7.org/fhir/R4/) is the standard format hospitals use to exchange patient data.
+`POST /fhir/import` takes a **Bundle** (`collection`, `transaction`, `batch` or `searchset`) as
+`application/json` or `application/fhir+json`, at most 5 MB and 1000 entries.
+
+| FHIR resource | Becomes | How |
+|---|---|---|
+| `Patient` | Patient | matched by the identifier with type `MR` (the MRN); name, age from `birthDate`, sex, phone |
+| `Condition` | chronic condition | SNOMED CT or ICD-10 code (`E11.9` → `DIABETES_T2`); active conditions only |
+| `Encounter` | encounter | `class` IMP / EMER / AMB → inpatient / emergency / outpatient; `period` → admitted / discharged |
+| `Observation` | vital | LOINC code (SpO2, BP panel split into systolic and diastolic, heart rate, respiratory rate, temperature, glucose); °F → °C and mmol/L → mg/dL; values outside the plausible range are refused |
+
+Every other resource, and anything that cannot be mapped safely (unknown code, unknown unit, a date
+in the future, a `preliminary` result, a resolved condition), is **skipped and listed in the report
+with the reason**. The importer never guesses.
+
+How it works:
+1. **Zod checks the envelope.** Not a Bundle → `400` with the reasons. Each resource is then checked
+   on its own, so one bad resource is reported instead of failing the whole file.
+2. **A pure mapper** (`fhir-mapper.ts`) turns the bundle into a plan of plain objects. References work
+   as `Patient/<id>`, `urn:uuid:...` or a full URL, wherever the Patient sits in the bundle.
+3. **One transaction saves the plan**, all of it or nothing, with one audit row per patient (counts
+   only, no clinical values). A per-MRN advisory lock stops two parallel imports creating the same patient.
+4. **Idempotent:** each encounter and vital stores `externalId` (`fhir:Observation/obs-1`, unique).
+   A re-import uses `INSERT ... ON CONFLICT DO NOTHING` and creates nothing.
+5. **After commit**, a risk assessment is queued for each patient whose data changed (none on a re-import).
+
+```bash
+# Try it: download the synthetic sample bundle, then import it (as ADMIN or COORDINATOR)
+curl -H "Authorization: Bearer $TOKEN" localhost:4000/fhir/sample-bundle > bundle.json
+curl -H "Authorization: Bearer $TOKEN" -H "Content-Type: application/fhir+json" \
+     --data-binary @bundle.json localhost:4000/fhir/import
+```
+
+The report says what happened, for example:
+`patients 2 new · encounters 2 new · vitals 6 new · 3 skipped · 2 risk scores queued`.
+Or use the **FHIR import** page in the dashboard.
+
 ## Key design decisions
 
 | Decision | Why | Trade-off |
@@ -150,6 +194,7 @@ once cannot both win.
 | **Newer-only score update** | `WHERE riskUpdatedAt <= assessedAt`, so a slow old job can never overwrite a newer score | scores can be computed and then discarded |
 | **SSE, not WebSocket** | updates only go server → browser; SSE is plain HTTP and reconnects simply | one-way only; with several API instances the in-memory event bus must become Redis pub/sub |
 | **Backend-for-Frontend auth** | the JWT lives in an httpOnly cookie, so injected JavaScript (XSS) cannot steal it | needs a proxy route and a CSRF check |
+| **FHIR import: pure mapper, one transaction, `externalId`** | mapping rules are unit-tested without a database; a half-imported bundle cannot exist; importing twice is safe | conditions are only added, never removed (one bundle is rarely the full history) |
 | **Assistant uses tools, not SQL** | the model can only call five read-only functions with strictly checked arguments, inside a `READ ONLY` transaction | it can answer only what the tools cover |
 
 ## Security and privacy
@@ -209,6 +254,7 @@ Set `LLM_PROVIDER=gemini` or `openai` with an API key in `.env` to use a real mo
 | `/alerts` | live board: acknowledge, snooze, resolve; opens the alert from an email link | all |
 | `/notes` | recent notes; paste or upload a note and watch it being processed | all (upload: ADMIN, COORDINATOR) |
 | `/assistant` | ask questions, see the tools it used and links to patients | ADMIN, DOCTOR |
+| `/import` | paste or upload a FHIR bundle (or load the sample); see created, already imported and skipped items | ADMIN, COORDINATOR |
 
 How the web app talks to the API:
 - `/api/auth/login` calls the API and stores the token in the httpOnly cookie; the response body has no token.
@@ -249,6 +295,8 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | POST | `/alerts/:id/resolve` | any | |
 | POST | `/alerts/digest/send` | ADMIN | send the MEDIUM digest now |
 | POST | `/assistant/ask` | ADMIN, DOCTOR | `{ question }`; 10 per minute per user |
+| POST | `/fhir/import` | ADMIN, COORDINATOR | FHIR R4 Bundle, max 5 MB / 1000 entries; returns a report; 5 per minute per user |
+| GET | `/fhir/sample-bundle` | ADMIN, COORDINATOR | synthetic bundle, dates relative to now |
 
 Every error has the same shape: `{ statusCode, error, message, path, timestamp, requestId }`.
 
@@ -269,9 +317,9 @@ live in `apps/api/src/modules/risk/risk.config.ts`.
 
 | Suite | What it covers | Count |
 |---|---|---|
-| API unit (Jest) | risk engine, alert dedupe, masking, extraction retries, guards, error filter, env validation, note text, tool schemas, mock extractor on all 15 seed notes | 149 |
-| API e2e (Jest + Supertest, real Postgres and Redis) | auth and roles, audit rows, note pipeline, risk, alerts with SSE and email, assistant | 32 |
-| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF, SSE headers), login redirect, SSE parser, formatting | 27 |
+| API unit (Jest) | risk engine, alert dedupe, masking, extraction retries, guards, error filter, env validation, note text, tool schemas, mock extractor on all 15 seed notes, FHIR mapper (codes, units, references, ranges) | 190 |
+| API e2e (Jest + Supertest, real Postgres and Redis) | auth and roles, audit rows, note pipeline, risk, alerts with SSE and email, assistant, FHIR import (idempotent re-import, 400/403/413, background scoring) | 40 |
+| Web unit (Vitest) | login cookie, API proxy (Bearer, CSRF, SSE headers, FHIR media type), login redirect, SSE parser, formatting | 28 |
 
 ```bash
 pnpm --filter @caresignal/api test        # API unit
@@ -302,6 +350,7 @@ apps/
         alerts/        dedupe, transitions, SSE events, HIGH email, MEDIUM digest
         mail/          console or SMTP transport
         assistant/     tool-calling loop, read-only tools, patient refs
+        fhir/          FHIR R4 schemas, code tables, pure mapper, import service, sample bundle
     test/              e2e tests
   web/                 Next.js dashboard
     src/
@@ -323,5 +372,9 @@ docker-compose.yml     postgres, redis, api, web
 - **Scanned PDFs** (images without a text layer) are rejected; OCR is out of scope.
 - **Names typed into the assistant** by the doctor are sent to the model; only MRNs, phones and
   emails in the question are masked.
-- **Phase 2:** import patients, encounters and observations from **FHIR R4** bundles, so CareSignal
-  can sit next to a real EHR instead of its own seed data.
+- **FHIR import is push only.** Someone sends a bundle. Next: pull from an EHR with SMART on FHIR
+  backend services, and the Bulk Data `$export` (NDJSON) for large loads.
+- **FHIR ids are not namespaced by source.** `fhir:Observation/obs-1` from two different hospitals
+  would be treated as the same row; a real deployment would add the source system to `externalId`.
+- **Only the listed codes are mapped.** Medications, allergies and lab results other than glucose
+  are skipped (and reported).

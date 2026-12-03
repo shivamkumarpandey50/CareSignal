@@ -30,7 +30,7 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
   const upstream = await fetch(`${API_URL}/${path.map(encodeURIComponent).join('/')}${request.nextUrl.search}`, {
     method: request.method,
     headers,
-    // Bodies are small (notes are at most 2 MB), so reading them fully is simpler than streaming.
+    // Bodies are small (notes at most 2 MB, FHIR bundles at most 5 MB), so reading them fully is simpler than streaming.
     body: request.method === 'GET' ? undefined : await request.arrayBuffer(),
     signal: request.signal, // browser closes the page -> we stop waiting (and the SSE stream closes)
     cache: 'no-store',

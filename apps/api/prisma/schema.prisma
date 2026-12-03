@@ -122,6 +122,9 @@ model Encounter {
   type         EncounterType
   admittedAt   DateTime      @map("admitted_at")
   dischargedAt DateTime?     @map("discharged_at")
+  // Set when the row came from another system, e.g. "fhir:Encounter/enc-1".
+  // Unique, so importing the same FHIR bundle twice never creates a second copy.
+  externalId   String?       @unique @map("external_id")
   createdAt    DateTime      @default(now()) @map("created_at")
 
   patient Patient        @relation(fields: [patientId], references: [id])
@@ -168,6 +171,9 @@ model Vital {
   value        Float
   unit         String
   recordedAt   DateTime  @map("recorded_at")
+  // Set when the value came from another system, e.g. "fhir:Observation/obs-1" (or ".../obs-1#systolic"
+  // for one part of a blood pressure panel). Unique, so a re-import is skipped instead of duplicated.
+  externalId   String?   @unique @map("external_id")
   createdAt    DateTime  @default(now()) @map("created_at")
 
   patient    Patient       @relation(fields: [patientId], references: [id])

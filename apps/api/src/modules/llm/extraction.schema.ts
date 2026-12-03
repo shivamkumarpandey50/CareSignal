@@ -3,7 +3,7 @@ import { VitalType } from '../../generated/prisma/enums';
 
 // Values outside these ranges are almost certainly a misread ("SpO2 890") or invented by the model.
 // Rejecting them sends the output back to the model once, then to a human (NEEDS_REVIEW).
-const PLAUSIBLE_RANGE: Record<VitalType, [min: number, max: number]> = {
+export const PLAUSIBLE_RANGE: Record<VitalType, [min: number, max: number]> = {
   SPO2: [50, 100],
   SYSTOLIC_BP: [50, 260],
   DIASTOLIC_BP: [30, 160],

@@ -14,6 +14,7 @@ import { AssistantModule } from './modules/assistant/assistant.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EncountersModule } from './modules/encounters/encounters.module';
+import { FhirModule } from './modules/fhir/fhir.module';
 import { NotesModule } from './modules/notes/notes.module';
 import { PatientsModule } from './modules/patients/patients.module';
 import { RiskModule } from './modules/risk/risk.module';
@@ -48,6 +49,7 @@ import { PrismaModule } from './prisma/prisma.module';
     RiskModule,
     AlertsModule,
     AssistantModule,
+    FhirModule,
   ],
   controllers: [HealthController],
   providers: [

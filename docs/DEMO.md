@@ -34,7 +34,11 @@ To reset everything later: `pnpm db:seed` (wipes and re-seeds the same synthetic
   and nothing from the bad output is saved.
 - **Show escalation:** recalculate a MEDIUM patient after adding a note with low SpO2; the MEDIUM
   alert is resolved and a new HIGH alert is raised.
-- **Show the tests:** `pnpm --filter @caresignal/api test` (149 unit tests run in a few seconds).
+- **Show the FHIR import:** as the coordinator, open **FHIR import**, click **Use the sample bundle**,
+  **Import bundle**. Two patients arrive, Ravi Demo is scored HIGH within seconds (temperature sent
+  in °F is stored as 38.3 °C), and three resources are listed as skipped with reasons. Import again:
+  nothing new is created.
+- **Show the tests:** `pnpm --filter @caresignal/api test` (190 unit tests run in a few seconds).
 
 ## Likely follow-up questions (short answers)
 
@@ -46,5 +50,7 @@ To reset everything later: `pnpm db:seed` (wipes and re-seeds the same synthetic
   makes alert creation one at a time, and a newer-only update stops an old score overwriting a new one.
 - **Why SSE and not WebSockets?** Updates only go from server to browser; SSE is plain HTTP and
   reconnects simply.
+- **How do you avoid duplicates when the same FHIR file is imported twice?** Each encounter and vital
+  keeps its FHIR id in a unique `externalId` column, and the insert skips rows that already exist.
 - **Where is the token in the browser?** Nowhere JavaScript can read it: an httpOnly cookie, sent
   to our Next.js server, which adds the Bearer header for the API.

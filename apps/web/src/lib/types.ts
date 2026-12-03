@@ -135,6 +135,24 @@ export interface AssistantAnswer {
 }
 
 /** The API's single error shape. */
+/** POST /fhir/import. Only ids, MRNs and counts: no clinical values. */
+export interface FhirImportReport {
+  patients: { created: number; updated: number };
+  encounters: { created: number; alreadyImported: number };
+  vitals: { created: number; alreadyImported: number };
+  conditionsAdded: number;
+  riskAssessmentsQueued: number;
+  importedPatients: Array<{
+    id: string;
+    mrn: string;
+    created: boolean;
+    encountersCreated: number;
+    vitalsCreated: number;
+    conditionsAdded: number;
+  }>;
+  skipped: Array<{ resourceType: string; id: string | null; reason: string }>;
+}
+
 export interface ApiErrorBody {
   statusCode: number;
   error?: string;

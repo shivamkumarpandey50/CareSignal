@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import type { ComponentType, SVGProps } from 'react';
 import type { Role, User } from '@/lib/types';
-import { BellIcon, FileTextIcon, HomeIcon, LogOutIcon, LogoMark, SparklesIcon, UsersIcon } from './icons';
+import { BellIcon, DatabaseIcon, FileTextIcon, HomeIcon, LogOutIcon, LogoMark, SparklesIcon, UsersIcon } from './icons';
 import { initials } from './ui';
 
 const LINKS: Array<{ href: string; label: string; icon: ComponentType<SVGProps<SVGSVGElement>>; roles?: Role[] }> = [
@@ -12,6 +12,7 @@ const LINKS: Array<{ href: string; label: string; icon: ComponentType<SVGProps<S
   { href: '/alerts', label: 'Alerts', icon: BellIcon },
   { href: '/patients', label: 'Patients', icon: UsersIcon },
   { href: '/notes', label: 'Clinical notes', icon: FileTextIcon },
+  { href: '/import', label: 'FHIR import', icon: DatabaseIcon, roles: ['ADMIN', 'COORDINATOR'] },
   // Hidden for coordinators. Hiding is only for a clean UI; the API refuses them anyway (403).
   { href: '/assistant', label: 'AI assistant', icon: SparklesIcon, roles: ['ADMIN', 'DOCTOR'] },
 ];

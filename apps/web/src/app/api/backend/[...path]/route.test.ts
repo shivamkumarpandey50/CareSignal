@@ -6,8 +6,11 @@ import { GET, POST } from './route';
 
 const APP = 'http://localhost:3000';
 
-function request(path: string, init: { method?: string; cookie?: string; origin?: string; body?: string } = {}) {
-  const headers = new Headers({ 'content-type': 'application/json' });
+function request(
+  path: string,
+  init: { method?: string; cookie?: string; origin?: string; body?: string; contentType?: string } = {},
+) {
+  const headers = new Headers({ 'content-type': init.contentType ?? 'application/json' });
   if (init.cookie) headers.set('cookie', `${TOKEN_COOKIE}=${init.cookie}`);
   if (init.origin) headers.set('origin', init.origin);
   return new NextRequest(`${APP}/api/backend/${path}`, { method: init.method ?? 'GET', headers, body: init.body });
@@ -57,6 +60,18 @@ describe('/api/backend proxy', () => {
     expect(url).toBe(`${API_URL}/alerts/a1/snooze`);
     expect(init.method).toBe('POST');
     expect(new TextDecoder().decode(init.body)).toBe('{"minutes":60}');
+  });
+
+  it('keeps the FHIR media type, so the API applies its FHIR body parser', async () => {
+    const bundle = '{"resourceType":"Bundle","type":"collection","entry":[]}';
+    await POST(
+      request('fhir/import', { method: 'POST', cookie: 'token-123', origin: APP, body: bundle, contentType: 'application/fhir+json' }),
+      context('fhir', 'import'),
+    );
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${API_URL}/fhir/import`);
+    expect(new Headers(init.headers).get('content-type')).toBe('application/fhir+json');
+    expect(new TextDecoder().decode(init.body)).toBe(bundle);
   });
 
   it('passes the API status through (e.g. 409 when an alert was already resolved)', async () => {
