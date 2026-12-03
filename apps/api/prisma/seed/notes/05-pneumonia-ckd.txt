@@ -1,0 +1,25 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Internal Medicine
+
+Diagnosis: Community-acquired pneumonia, right lower lobe (CURB-65 score 3). Chronic kidney
+disease stage 4. Type 2 diabetes mellitus.
+
+Hospital course: Treated with IV amoxicillin-clavulanate and azithromycin, doses adjusted for
+kidney function. Creatinine 3.2 mg/dL (baseline 2.8). Oxygen saturation improved slowly.
+Patient asked to go home; discharged against partial medical advice.
+
+Vitals at discharge: SpO2 91% on room air, BP 136/84 mmHg, HR 96 bpm, RR 22/min, Temp 37.4 C.
+
+Discharge medications:
+- Amoxicillin-clavulanate 625 mg twice daily for 5 days
+- Linagliptin 5 mg once daily
+- Sodium bicarbonate 500 mg twice daily
+- Paracetamol 650 mg when needed
+
+Concerns: Low oxygen saturation at discharge. Left before full recovery. Advanced kidney disease.
+
+Follow-up: Medicine clinic on {{FOLLOWUP_DATE}} with chest X-ray and kidney function.
+Return if breathing gets worse or fever returns.

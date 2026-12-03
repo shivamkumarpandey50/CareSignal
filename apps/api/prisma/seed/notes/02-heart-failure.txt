@@ -1,0 +1,27 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Cardiology
+
+Diagnosis: Acute decompensated heart failure (HFrEF, EF 30%). Atrial fibrillation with
+controlled ventricular rate. Chronic kidney disease stage 3b.
+
+Hospital course: Readmitted 18 days after the previous discharge with 4 kg weight gain, orthopnoea
+and bilateral leg oedema. Diuresed with IV furosemide, net negative 5.2 L. Creatinine rose from
+1.6 to 2.1 mg/dL during diuresis. Patient admits missing doses at home.
+
+Vitals at discharge: BP 168/96 mmHg, HR 88 bpm (irregular), SpO2 93% on room air,
+RR 20/min, Temp 36.8 C. Discharge weight 71 kg.
+
+Discharge medications:
+- Furosemide 40 mg twice daily
+- Sacubitril/valsartan 24/26 mg twice daily
+- Bisoprolol 2.5 mg once daily
+- Apixaban 2.5 mg twice daily
+- Spironolactone 25 mg once daily
+
+Concerns: Readmission within 30 days. Poor medication adherence. Rising creatinine.
+
+Follow-up: Heart failure clinic on {{FOLLOWUP_DATE}} with kidney function test. Weigh daily; call
+if weight rises more than 2 kg in 3 days.

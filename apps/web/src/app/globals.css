@@ -1,0 +1,21 @@
+@import 'tailwindcss';
+
+/* Design tokens for the whole dashboard. Tier colours meet WCAG AA contrast on white. */
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+
+  --color-brand-50: #eff6ff;
+  --color-brand-600: #1d4ed8;
+  --color-brand-700: #1e40af;
+
+  --color-tier-high: #b91c1c;
+  --color-tier-high-bg: #fef2f2;
+  --color-tier-medium: #b45309;
+  --color-tier-medium-bg: #fffbeb;
+  --color-tier-low: #047857;
+  --color-tier-low-bg: #ecfdf5;
+}
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}

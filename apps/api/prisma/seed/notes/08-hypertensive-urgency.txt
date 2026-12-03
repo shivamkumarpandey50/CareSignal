@@ -1,0 +1,22 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Emergency Medicine
+
+Diagnosis: Hypertensive urgency (BP 210/118 on arrival) without end-organ damage.
+Known hypertension, stopped medicines 2 months ago.
+
+Hospital course: Observed for 30 hours. Troponin, ECG, kidney function and fundoscopy normal.
+Oral medicines restarted; BP came down gradually.
+
+Vitals at discharge: BP 158/96 mmHg, HR 78 bpm, SpO2 98% on room air, RR 14/min, Temp 36.7 C.
+
+Discharge medications:
+- Amlodipine 10 mg once daily
+- Telmisartan 80 mg once daily
+- Chlorthalidone 12.5 mg once daily
+
+Concerns: History of stopping medicines on own.
+
+Follow-up: Medicine clinic on {{FOLLOWUP_DATE}} for BP review. Check BP at home twice daily.

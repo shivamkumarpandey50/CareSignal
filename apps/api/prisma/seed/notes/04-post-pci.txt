@@ -1,0 +1,26 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Cardiology
+
+Diagnosis: Acute anterior wall STEMI, treated with primary PCI to the LAD (one drug-eluting stent).
+Coronary artery disease. Type 2 diabetes mellitus. Hypertension.
+
+Hospital course: Door-to-balloon time 72 minutes. Post-procedure echo shows EF 40% with anterior
+hypokinesia. No arrhythmias on monitoring. Started on cardiac rehabilitation education.
+
+Vitals at discharge: BP 164/92 mmHg, HR 76 bpm, SpO2 96% on room air, RR 16/min, Temp 36.7 C.
+
+Discharge medications:
+- Aspirin 75 mg once daily
+- Ticagrelor 90 mg twice daily (do not stop without cardiologist advice)
+- Atorvastatin 80 mg at night
+- Metoprolol succinate 25 mg once daily
+- Ramipril 2.5 mg once daily
+- Metformin 1 g twice daily
+
+Concerns: Blood pressure above target at discharge. Must not miss antiplatelet doses.
+
+Follow-up: Cardiology clinic on {{FOLLOWUP_DATE}}. Go to emergency immediately for chest pain,
+sweating or breathlessness.

@@ -1,0 +1,22 @@
+{
+  "name": "caresignal",
+  "private": true,
+  "description": "AI patient-risk scoring and tiered alerts for care teams (synthetic data only)",
+  "packageManager": "pnpm@12.25.1",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "infra:up": "docker compose up -d postgres redis",
+    "infra:down": "docker compose down",
+    "dev": "pnpm --parallel --filter \"./apps/*\" dev",
+    "dev:api": "pnpm --filter @caresignal/api dev",
+    "dev:web": "pnpm --filter @caresignal/web dev",
+    "build": "pnpm --filter \"./apps/*\" build",
+    "test": "pnpm --filter \"./apps/*\" test",
+    "db:generate": "pnpm --filter @caresignal/api db:generate",
+    "db:migrate": "pnpm --filter @caresignal/api db:migrate",
+    "db:seed": "pnpm --filter @caresignal/api db:seed",
+    "db:studio": "pnpm --filter @caresignal/api db:studio"
+  }
+}

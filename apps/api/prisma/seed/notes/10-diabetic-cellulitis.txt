@@ -1,0 +1,21 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: General Surgery
+
+Diagnosis: Cellulitis of the right lower leg. Type 2 diabetes mellitus.
+
+Hospital course: Treated with IV cefazolin for 3 days, then oral cephalexin. Redness and swelling
+reduced. X-ray showed no bone involvement. Foot care education given.
+
+Vitals at discharge: BP 134/84 mmHg, HR 84 bpm, SpO2 97% on room air, RR 16/min,
+Temp 37.2 C, capillary glucose 172 mg/dL.
+
+Discharge medications:
+- Cephalexin 500 mg four times daily for 7 days
+- Metformin 1 g twice daily
+- Glimepiride 2 mg once daily
+- Paracetamol 650 mg when needed
+
+Follow-up: Surgery dressing clinic on {{FOLLOWUP_DATE}}. Return if redness spreads or fever starts.

@@ -1,0 +1,25 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Neurology
+
+Diagnosis: Transient ischaemic attack (left arm weakness and slurred speech, resolved in 40 minutes).
+Newly detected atrial fibrillation. Hypertension.
+
+Hospital course: MRI brain showed no infarct. Carotid doppler normal. ECG and telemetry confirmed
+paroxysmal atrial fibrillation. CHA2DS2-VASc score 4. Started on anticoagulation.
+
+Vitals at discharge: BP 172/98 mmHg, HR 84 bpm (irregular), SpO2 97% on room air, RR 16/min,
+Temp 36.6 C.
+
+Discharge medications:
+- Apixaban 5 mg twice daily
+- Atorvastatin 40 mg at night
+- Telmisartan 40 mg once daily
+- Metoprolol succinate 25 mg once daily
+
+Concerns: High stroke risk. Blood pressure not controlled at discharge.
+
+Follow-up: Neurology clinic on {{FOLLOWUP_DATE}}. Call emergency at once for face drooping,
+arm weakness or speech difficulty.

@@ -1,0 +1,26 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Internal Medicine
+
+Diagnosis: Urosepsis (E. coli), resolved. Type 2 diabetes mellitus, poorly controlled
+(HbA1c 9.4%). Chronic kidney disease stage 3a.
+
+Hospital course: Brought in with fever, rigors and acute confusion. Lactate 3.1 on arrival.
+Treated with IV fluids and IV ceftriaxone, switched to oral antibiotics once afebrile for 48 hours.
+Confusion resolved by day 3. Insulin adjusted.
+
+Vitals at discharge: BP 104/62 mmHg, HR 102 bpm, SpO2 94% on room air, RR 20/min,
+Temp 37.6 C, capillary glucose 238 mg/dL.
+
+Discharge medications:
+- Cefuroxime 500 mg twice daily for 7 days
+- Insulin glargine 18 units at night
+- Metformin 500 mg twice daily
+- Paracetamol 650 mg when needed for fever
+
+Concerns: Still mildly tachycardic at discharge. Elderly, lives with daughter who works long hours.
+
+Follow-up: Medicine clinic on {{FOLLOWUP_DATE}} with urine culture and kidney function.
+Return if fever, confusion or reduced urine output.

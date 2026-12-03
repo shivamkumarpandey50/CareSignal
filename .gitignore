@@ -1,0 +1,26 @@
+# dependencies
+node_modules/
+.pnpm-store/
+
+# build output
+dist/
+.next/
+out/
+*.tsbuildinfo
+
+# generated Prisma client (re-created by `pnpm db:generate`)
+apps/api/src/generated/
+
+# env files: only .env.example is committed
+.env
+.env.*
+!.env.example
+
+# logs and OS files
+*.log
+coverage/
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+.idea/

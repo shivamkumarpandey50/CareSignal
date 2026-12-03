@@ -1,0 +1,40 @@
+import { z } from 'zod';
+
+// All environment variables the api reads, validated once at startup.
+// If anything is missing or wrong, the app refuses to start with a clear message
+// instead of failing later in the middle of a request.
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+    API_PORT: z.coerce.number().int().positive().default(4000),
+
+    DATABASE_URL: z.url(),
+    REDIS_URL: z.url(),
+
+    JWT_SECRET: z.string().min(16, 'JWT_SECRET must be at least 16 characters'),
+    JWT_EXPIRES_IN: z.string().default('1h'),
+    CORS_ORIGINS: z.string().default('http://localhost:3000'),
+
+    LLM_PROVIDER: z.enum(['mock', 'gemini', 'openai']).default('mock'),
+    GEMINI_API_KEY: z.string().optional(),
+    OPENAI_API_KEY: z.string().optional(),
+  })
+  .superRefine((env, ctx) => {
+    if (env.LLM_PROVIDER === 'gemini' && !env.GEMINI_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['GEMINI_API_KEY'], message: 'required when LLM_PROVIDER=gemini' });
+    }
+    if (env.LLM_PROVIDER === 'openai' && !env.OPENAI_API_KEY) {
+      ctx.addIssue({ code: 'custom', path: ['OPENAI_API_KEY'], message: 'required when LLM_PROVIDER=openai' });
+    }
+  });
+
+export type Env = z.infer<typeof envSchema>;
+
+/** Used by ConfigModule.forRoot({ validate }). */
+export function validateEnv(raw: Record<string, unknown>): Env {
+  const result = envSchema.safeParse(raw);
+  if (!result.success) {
+    throw new Error(`Invalid environment variables:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}

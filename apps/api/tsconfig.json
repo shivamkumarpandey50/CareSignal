@@ -1,0 +1,26 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "target": "ES2023",
+    "lib": ["ES2023"],
+    "types": ["node"],
+    "outDir": "./dist",
+    "strict": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "sourceMap": true,
+    "incremental": true,
+    "forceConsistentCasingInFileNames": true,
+    "noFallthroughCasesInSwitch": true,
+    "noImplicitOverride": true,
+
+    // NestJS dependency injection reads constructor types at runtime through these two.
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+
+    // DTO classes are filled by class-transformer, not by a constructor.
+    "strictPropertyInitialization": false
+  },
+  "include": ["src", "prisma", "prisma.config.ts", "test"]
+}

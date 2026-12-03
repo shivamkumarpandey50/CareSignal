@@ -1,0 +1,24 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Endocrinology
+
+Diagnosis: Uncontrolled type 2 diabetes mellitus with hyperglycaemia (no ketoacidosis).
+HbA1c 10.8%. Hypertension.
+
+Hospital course: Admitted with polyuria, thirst and glucose of 412 mg/dL. Ketones negative.
+Started on basal insulin, diabetes education given, insulin technique checked.
+
+Vitals at discharge: BP 142/88 mmHg, HR 82 bpm, SpO2 97% on room air, RR 16/min,
+Temp 36.8 C, fasting glucose 186 mg/dL.
+
+Discharge medications:
+- Insulin glargine 14 units at night
+- Metformin 1 g twice daily
+- Empagliflozin 10 mg once daily
+- Telmisartan 40 mg once daily
+
+Concerns: New to insulin. Needs glucose log review.
+
+Follow-up: Diabetes clinic on {{FOLLOWUP_DATE}} with glucose diary.

@@ -1,0 +1,19 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Internal Medicine
+
+Diagnosis: Acute gastroenteritis with mild dehydration.
+
+Hospital course: Treated with IV fluids for 24 hours, then oral rehydration. Diarrhoea and
+vomiting settled. Electrolytes normal at discharge.
+
+Vitals at discharge: BP 120/78 mmHg, HR 76 bpm, SpO2 98% on room air, RR 14/min, Temp 36.9 C.
+
+Discharge medications:
+- Oral rehydration solution after each loose stool
+- Ondansetron 4 mg when needed for nausea
+- Zinc 20 mg once daily for 10 days
+
+Follow-up: Medicine clinic on {{FOLLOWUP_DATE}} only if symptoms return.

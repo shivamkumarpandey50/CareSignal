@@ -1,0 +1,20 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Orthopaedics
+
+Diagnosis: Closed bimalleolar fracture of the left ankle after a fall from a step.
+Open reduction and internal fixation done.
+
+Hospital course: Surgery without complications. Started on non-weight-bearing walking with
+crutches under physiotherapy. Neurovascular status of the foot normal.
+
+Vitals at discharge: BP 124/80 mmHg, HR 74 bpm, SpO2 98% on room air, RR 14/min, Temp 36.8 C.
+
+Discharge medications:
+- Paracetamol 650 mg every 6 hours when needed
+- Enoxaparin 40 mg under the skin once daily for 14 days
+- Calcium with vitamin D once daily
+
+Follow-up: Orthopaedic clinic on {{FOLLOWUP_DATE}} for wound check and X-ray.

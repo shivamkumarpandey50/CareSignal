@@ -1,0 +1,250 @@
+// CareSignal data model. Synthetic data only.
+// Table and column names are snake_case in Postgres (@@map / @map) so raw SQL stays readable,
+// while the TypeScript client keeps camelCase.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs" // NestJS compiles to CommonJS
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Enums ──────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  DOCTOR
+  COORDINATOR
+}
+
+enum Sex {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum EncounterType {
+  INPATIENT
+  EMERGENCY
+  OUTPATIENT
+}
+
+enum NoteStatus {
+  PENDING // saved, waiting in the queue
+  PROCESSING // a worker has claimed it, so no other worker takes it
+  PROCESSED
+  NEEDS_REVIEW // LLM output failed Zod validation twice
+  FAILED // technical error (LLM down, timeout)
+}
+
+enum VitalType {
+  SPO2
+  SYSTOLIC_BP
+  DIASTOLIC_BP
+  HEART_RATE
+  RESPIRATORY_RATE
+  TEMPERATURE
+  BLOOD_GLUCOSE
+}
+
+enum RiskTier {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum AlertStatus {
+  OPEN
+  ACKNOWLEDGED
+  SNOOZED
+  RESOLVED
+}
+
+enum AuditAction {
+  READ
+  CREATE
+  UPDATE
+  LOGIN
+}
+
+// ─── Models ─────────────────────────────────────────────
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         Role
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  uploadedNotes ClinicalNote[]
+  auditLogs     AuditLog[]
+
+  @@map("users")
+}
+
+model Patient {
+  id         String   @id @default(uuid()) @db.Uuid
+  mrn        String   @unique // medical record number (synthetic)
+  name       String
+  age        Int
+  sex        Sex
+  phone      String?
+  conditions String[] // chronic conditions, e.g. ["DIABETES_T2", "CKD"]
+
+  // Copy of the latest RiskAssessment, written in the same transaction.
+  // The dashboard reads this instead of running a "latest row per patient" query.
+  currentRiskTier  RiskTier? @map("current_risk_tier")
+  currentRiskScore Int?      @map("current_risk_score")
+  riskUpdatedAt    DateTime? @map("risk_updated_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  encounters      Encounter[]
+  notes           ClinicalNote[]
+  vitals          Vital[]
+  followUps       FollowUp[]
+  riskAssessments RiskAssessment[]
+  alerts          Alert[]
+
+  @@index([currentRiskTier])
+  @@map("patients")
+}
+
+model Encounter {
+  id           String        @id @default(uuid()) @db.Uuid
+  patientId    String        @map("patient_id") @db.Uuid
+  type         EncounterType
+  admittedAt   DateTime      @map("admitted_at")
+  dischargedAt DateTime?     @map("discharged_at")
+  createdAt    DateTime      @default(now()) @map("created_at")
+
+  patient Patient        @relation(fields: [patientId], references: [id])
+  notes   ClinicalNote[]
+
+  @@index([patientId, admittedAt(sort: Desc)])
+  @@map("encounters")
+}
+
+model ClinicalNote {
+  id           String     @id @default(uuid()) @db.Uuid
+  patientId    String     @map("patient_id") @db.Uuid
+  encounterId  String?    @map("encounter_id") @db.Uuid
+  uploadedById String?    @map("uploaded_by_id") @db.Uuid
+  rawText      String     @map("raw_text")
+  contentHash  String     @map("content_hash") // sha256 of normalized text, for idempotency
+  status       NoteStatus @default(PENDING)
+  extracted    Json? // Zod-validated LLM output
+  model        String? // which model produced `extracted`, or "mock"
+  attempts     Int        @default(0)
+  lastError    String?    @map("last_error")
+  processedAt  DateTime?  @map("processed_at")
+  createdAt    DateTime   @default(now()) @map("created_at")
+
+  patient    Patient    @relation(fields: [patientId], references: [id])
+  encounter  Encounter? @relation(fields: [encounterId], references: [id])
+  uploadedBy User?      @relation(fields: [uploadedById], references: [id])
+  vitals     Vital[]
+
+  @@unique([patientId, contentHash])
+  @@index([status, createdAt])
+  @@index([patientId, createdAt(sort: Desc)])
+  @@map("clinical_notes")
+}
+
+model Vital {
+  id           String    @id @default(uuid()) @db.Uuid
+  patientId    String    @map("patient_id") @db.Uuid
+  sourceNoteId String?   @map("source_note_id") @db.Uuid // set when the value came from a note
+  type         VitalType
+  value        Float
+  unit         String
+  recordedAt   DateTime  @map("recorded_at")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  patient    Patient       @relation(fields: [patientId], references: [id])
+  sourceNote ClinicalNote? @relation(fields: [sourceNoteId], references: [id])
+
+  @@index([patientId, type, recordedAt(sort: Desc)])
+  @@map("vitals")
+}
+
+model FollowUp {
+  id          String    @id @default(uuid()) @db.Uuid
+  patientId   String    @map("patient_id") @db.Uuid
+  reason      String?
+  dueDate     DateTime  @map("due_date")
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  patient Patient @relation(fields: [patientId], references: [id])
+
+  // Overdue = completed_at IS NULL AND due_date < now(): equality column first, range column last.
+  @@index([completedAt, dueDate])
+  @@index([patientId, dueDate])
+  @@map("follow_ups")
+}
+
+model RiskAssessment {
+  id            String   @id @default(uuid()) @db.Uuid
+  patientId     String   @map("patient_id") @db.Uuid
+  score         Int // integer weights -> integer score
+  tier          RiskTier
+  factors       Json // [{ code: "LOW_SPO2", weight: 3, detail: "SpO2 89%" }]
+  explanation   String? // LLM-written text; never changes the score
+  engineVersion String   @map("engine_version") // which weights config produced this score
+  createdAt     DateTime @default(now()) @map("created_at")
+
+  patient Patient @relation(fields: [patientId], references: [id])
+  alerts  Alert[]
+
+  @@index([patientId, createdAt(sort: Desc)])
+  @@map("risk_assessments")
+}
+
+model Alert {
+  id               String      @id @default(uuid()) @db.Uuid
+  patientId        String      @map("patient_id") @db.Uuid
+  riskAssessmentId String?     @map("risk_assessment_id") @db.Uuid
+  tier             RiskTier // only HIGH or MEDIUM are stored
+  reason           String // machine code, e.g. "LOW_SPO2"
+  message          String // text shown in the UI
+  status           AlertStatus @default(OPEN)
+  dedupeKey        String      @map("dedupe_key") // "<patientId>:<reason>"; NOT unique on purpose
+  snoozedUntil     DateTime?   @map("snoozed_until")
+  notifiedAt       DateTime?   @map("notified_at") // HIGH: email sent; MEDIUM: included in digest
+  acknowledgedAt   DateTime?   @map("acknowledged_at")
+  resolvedAt       DateTime?   @map("resolved_at")
+  createdAt        DateTime    @default(now()) @map("created_at")
+  updatedAt        DateTime    @updatedAt @map("updated_at")
+
+  patient        Patient         @relation(fields: [patientId], references: [id])
+  riskAssessment RiskAssessment? @relation(fields: [riskAssessmentId], references: [id])
+
+  @@index([status, tier, createdAt(sort: Desc)])
+  @@index([dedupeKey, createdAt(sort: Desc)])
+  @@index([patientId, createdAt(sort: Desc)])
+  @@map("alerts")
+}
+
+model AuditLog {
+  id        String      @id @default(uuid()) @db.Uuid
+  userId    String      @map("user_id") @db.Uuid
+  action    AuditAction
+  entity    String // "Patient", "ClinicalNote", ...
+  entityId  String?     @map("entity_id")
+  metadata  Json? // route, IP; never the patient data itself
+  createdAt DateTime    @default(now()) @map("created_at")
+
+  // Restrict: a user who has audit history can never be deleted.
+  user User @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([entity, entityId, createdAt(sort: Desc)])
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("audit_logs")
+}

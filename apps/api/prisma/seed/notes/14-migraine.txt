@@ -1,0 +1,19 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Neurology
+
+Diagnosis: Migraine without aura, prolonged attack. Hypothyroidism, well controlled.
+
+Hospital course: Headache settled with IV fluids, metoclopramide and paracetamol. Neurological
+examination normal. CT brain not needed. Triggers discussed.
+
+Vitals at discharge: BP 116/74 mmHg, HR 70 bpm, SpO2 99% on room air, RR 14/min, Temp 36.6 C.
+
+Discharge medications:
+- Naproxen 500 mg when needed for headache (max 2 per day)
+- Propranolol 20 mg twice daily for prevention
+- Levothyroxine 75 mcg once daily (continue)
+
+Follow-up: Neurology clinic on {{FOLLOWUP_DATE}} with headache diary.

@@ -1,0 +1,22 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Pulmonology
+
+Diagnosis: Moderate acute asthma exacerbation, triggered by viral upper respiratory infection.
+
+Hospital course: Treated with back-to-back salbutamol nebulisation and oral prednisolone.
+Peak flow improved from 45% to 75% of predicted. Inhaler technique corrected.
+
+Vitals at discharge: SpO2 94% on room air, BP 126/80 mmHg, HR 96 bpm, RR 18/min, Temp 37.0 C.
+
+Discharge medications:
+- Budesonide/formoterol 200/6 two puffs twice daily
+- Salbutamol inhaler 2 puffs when needed
+- Prednisolone 40 mg once daily for 4 more days
+- Montelukast 10 mg at night
+
+Concerns: Third exacerbation this year.
+
+Follow-up: Pulmonology clinic on {{FOLLOWUP_DATE}} with peak flow diary.

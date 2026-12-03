@@ -1,0 +1,18 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: General Surgery
+
+Diagnosis: Acute uncomplicated appendicitis. Laparoscopic appendectomy done.
+
+Hospital course: Uneventful surgery and recovery. Tolerating normal diet, walking independently,
+pain controlled with oral medicines.
+
+Vitals at discharge: BP 118/76 mmHg, HR 72 bpm, SpO2 99% on room air, RR 14/min, Temp 36.8 C.
+
+Discharge medications:
+- Paracetamol 650 mg every 6 hours when needed
+- Pantoprazole 40 mg once daily for 5 days
+
+Follow-up: Surgery clinic on {{FOLLOWUP_DATE}} for wound check.

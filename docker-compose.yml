@@ -1,0 +1,81 @@
+# Local stack: `docker compose up --build` starts everything.
+# Values come from .env when it exists; the defaults after ":-" are for local development only.
+name: caresignal
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-caresignal}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-caresignal_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-caresignal}
+    ports:
+      # Host port 5434 so it does not clash with a Postgres already running on your machine.
+      - '${POSTGRES_HOST_PORT:-5434}:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - '6379:6379'
+    healthcheck:
+      test: ['CMD', 'redis-cli', 'ping']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      # Inside the Docker network, services reach each other by service name, not localhost.
+      DATABASE_URL: postgresql://${POSTGRES_USER:-caresignal}:${POSTGRES_PASSWORD:-caresignal_dev_password}@postgres:5432/${POSTGRES_DB:-caresignal}?schema=public
+      REDIS_URL: redis://redis:6379
+      NODE_ENV: development # local demo stack; the seed script refuses to run in production
+      API_PORT: 4000
+      JWT_SECRET: ${JWT_SECRET:-local-dev-secret-change-me-please}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000}
+      LLM_PROVIDER: ${LLM_PROVIDER:-mock}
+      SEED_ON_START: 'true'
+    ports:
+      - '4000:4000'
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ['CMD-SHELL', 'wget -qO- http://localhost:4000/health || exit 1']
+      interval: 10s
+      timeout: 3s
+      retries: 10
+      start_period: 30s
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+      args:
+        # The browser runs on your machine, so it calls the api through the published port.
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    environment:
+      # Server-side rendering runs inside Docker, so it uses the internal service name.
+      API_INTERNAL_URL: http://api:4000
+    ports:
+      - '${WEB_HOST_PORT:-3000}:3000'
+    depends_on:
+      api:
+        condition: service_healthy
+
+volumes:
+  pgdata:

@@ -1,0 +1,18 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Internal Medicine
+
+Diagnosis: Acute viral fever. Dengue NS1 and IgM negative. Malaria test negative.
+
+Hospital course: Fever for 3 days, treated with fluids and paracetamol. Platelet count stayed
+normal (1.8 lakh/uL). Afebrile for 36 hours before discharge, eating well.
+
+Vitals at discharge: BP 118/76 mmHg, HR 78 bpm, SpO2 98% on room air, RR 14/min, Temp 37.0 C.
+
+Discharge medications:
+- Paracetamol 650 mg every 6 hours when needed for fever
+- Plenty of oral fluids
+
+Follow-up: Medicine clinic on {{FOLLOWUP_DATE}} with repeat blood count if fever returns.

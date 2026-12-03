@@ -1,0 +1,26 @@
+SYNTHETIC DISCHARGE SUMMARY - FOR DEMO ONLY
+
+Patient: {{NAME}}    MRN: {{MRN}}    Age/Sex: {{AGE}} / {{SEX}}    Phone: {{PHONE}}
+Admitted: {{ADMIT_DATE}}    Discharged: {{DISCHARGE_DATE}}
+Department: Pulmonology
+
+Diagnosis: Acute exacerbation of COPD with type 1 respiratory failure. Background hypertension.
+
+Hospital course: Presented with 4 days of worsening breathlessness, productive cough and wheeze.
+Treated with nebulised salbutamol and ipratropium, IV hydrocortisone, then oral prednisolone,
+and doxycycline. Required oxygen throughout the stay. Could not be weaned fully off oxygen.
+
+Vitals at discharge: SpO2 89% on room air (93% on 2 L/min), BP 148/90 mmHg, HR 98 bpm,
+RR 22/min, Temp 37.1 C.
+
+Discharge medications:
+- Tiotropium 18 mcg inhaled once daily
+- Budesonide/formoterol 200/6 two puffs twice daily
+- Prednisolone 30 mg once daily for 5 more days
+- Amlodipine 5 mg once daily
+- Home oxygen 2 L/min, at least 16 hours a day
+
+Concerns: New home oxygen requirement. Lives alone. Second admission for COPD this year.
+
+Follow-up: Pulmonology clinic on {{FOLLOWUP_DATE}}. Return to emergency if breathlessness worsens,
+lips turn blue, or confusion develops.
