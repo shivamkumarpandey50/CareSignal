@@ -8,9 +8,10 @@ const APP = 'http://localhost:3000';
 
 function request(
   path: string,
-  init: { method?: string; cookie?: string; origin?: string; body?: string; contentType?: string } = {},
+  init: { method?: string; cookie?: string; origin?: string; body?: string; contentType?: string; host?: string } = {},
 ) {
-  const headers = new Headers({ 'content-type': init.contentType ?? 'application/json' });
+  // A browser always sends Host: the address in its address bar.
+  const headers = new Headers({ 'content-type': init.contentType ?? 'application/json', host: init.host ?? 'localhost:3000' });
   if (init.cookie) headers.set('cookie', `${TOKEN_COOKIE}=${init.cookie}`);
   if (init.origin) headers.set('origin', init.origin);
   return new NextRequest(`${APP}/api/backend/${path}`, { method: init.method ?? 'GET', headers, body: init.body });
@@ -48,6 +49,32 @@ describe('/api/backend proxy', () => {
       context('alerts', 'a1', 'resolve'),
     );
     expect(res.status).toBe(403);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('accepts a same-origin POST behind a port mapping (Docker: browser on :3002, server on :3000)', async () => {
+    const res = await POST(
+      request('assistant/ask', {
+        method: 'POST',
+        cookie: 'token-123',
+        origin: 'http://localhost:3002',
+        host: 'localhost:3002',
+        body: '{"question":"hi"}',
+      }),
+      context('assistant', 'ask'),
+    );
+    expect(res.status).toBe(200);
+    expect(fetchMock).toHaveBeenCalledOnce();
+  });
+
+  it('refuses a POST whose Origin is the same host on another port, or "null"', async () => {
+    for (const origin of ['http://localhost:4000', 'null']) {
+      const res = await POST(
+        request('alerts/a1/resolve', { method: 'POST', cookie: 'token-123', origin, host: 'localhost:3002' }),
+        context('alerts', 'a1', 'resolve'),
+      );
+      expect(res.status).toBe(403);
+    }
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

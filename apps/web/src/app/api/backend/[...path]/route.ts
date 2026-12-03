@@ -11,11 +11,8 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
 
   // CSRF defence for cookie auth: a state-changing request must come from our own pages.
   // (sameSite=lax on the cookie already blocks most cross-site POSTs; this is a second layer.)
-  if (request.method !== 'GET') {
-    const origin = request.headers.get('origin');
-    if (origin && origin !== request.nextUrl.origin) {
-      return NextResponse.json({ statusCode: 403, message: 'Cross-site request refused' }, { status: 403 });
-    }
+  if (request.method !== 'GET' && !isSameOrigin(request)) {
+    return NextResponse.json({ statusCode: 403, message: 'Cross-site request refused' }, { status: 403 });
   }
 
   const token = request.cookies.get(TOKEN_COOKIE)?.value;
@@ -45,6 +42,22 @@ async function forward(request: NextRequest, { params }: { params: Promise<{ pat
     responseHeaders.set('x-accel-buffering', 'no');
   }
   return new Response(upstream.body, { status: upstream.status, headers: responseHeaders });
+}
+
+/**
+ * The page that sent the request (Origin) must be on the same host the browser asked for (Host).
+ * Not compared with request.nextUrl: in Docker the server only knows its inside address
+ * (localhost:3000), while the browser uses the mapped port (localhost:3002).
+ * A browser always sends the real Host, and a page on another site cannot change it.
+ */
+function isSameOrigin(request: NextRequest): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return true; // same-origin GET/HEAD and non-browser clients; the cookie is still SameSite=Lax
+  try {
+    return new URL(origin).host === request.headers.get('host');
+  } catch {
+    return false; // "null" or a malformed Origin
+  }
 }
 
 export const GET = forward;
