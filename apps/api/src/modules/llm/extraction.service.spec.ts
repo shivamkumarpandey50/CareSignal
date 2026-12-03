@@ -23,8 +23,12 @@ function scriptedProvider(...answers: string[]): LlmProvider & { prompts: LlmReq
       prompts.push(request);
       return answers[prompts.length - 1] ?? answers[answers.length - 1];
     },
+    chat: notUsedHere,
   };
 }
+
+/** Extraction never uses tool calling. */
+const notUsedHere = () => Promise.reject(new Error('chat() is not used by extraction'));
 
 describe('parseExtraction', () => {
   it('accepts valid output', () => {
@@ -84,7 +88,11 @@ describe('ExtractionService', () => {
   });
 
   it('lets technical errors bubble up so the queue can retry the job', async () => {
-    const llm: LlmProvider = { model: 'x', completeJson: () => Promise.reject(new Error('ETIMEDOUT')) };
+    const llm: LlmProvider = {
+      model: 'x',
+      completeJson: () => Promise.reject(new Error('ETIMEDOUT')),
+      chat: notUsedHere,
+    };
     await expect(new ExtractionService(llm).extract('note')).rejects.toThrow('ETIMEDOUT');
   });
 });

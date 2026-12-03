@@ -10,6 +10,7 @@ import { RequestLoggerMiddleware } from './common/middleware/request-logger.midd
 import { type Env, validateEnv } from './config/env.schema';
 import { HealthController } from './health/health.controller';
 import { AlertsModule } from './modules/alerts/alerts.module';
+import { AssistantModule } from './modules/assistant/assistant.module';
 import { AuditModule } from './modules/audit/audit.module';
 import { AuthModule } from './modules/auth/auth.module';
 import { EncountersModule } from './modules/encounters/encounters.module';
@@ -46,6 +47,7 @@ import { PrismaModule } from './prisma/prisma.module';
     NotesModule,
     RiskModule,
     AlertsModule,
+    AssistantModule,
   ],
   controllers: [HealthController],
   providers: [

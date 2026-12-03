@@ -1,6 +1,7 @@
 import type { Extraction } from '../extraction.schema';
 import { noteFromPrompt } from '../extraction.prompts';
-import type { LlmProvider, LlmRequest } from '../llm-provider';
+import type { ChatRequest, ChatResult, LlmProvider, LlmRequest } from '../llm-provider';
+import { mockAssistantStep } from './mock-assistant';
 
 /** Put one of these in a note to test the failure paths without a real model. */
 export const MOCK_ALWAYS_INVALID = '[[MOCK_INVALID]]';
@@ -28,6 +29,11 @@ export class MockLlmProvider implements LlmProvider {
       return JSON.stringify({ diagnoses: 'not a list', confidence: 7 });
     }
     return JSON.stringify(extractFromNote(note));
+  }
+
+  /** Tool calling without a model: picks tools by keywords (see mock-assistant.ts). */
+  async chat(request: ChatRequest): Promise<ChatResult> {
+    return mockAssistantStep(request);
   }
 }
 

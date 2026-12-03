@@ -5,9 +5,9 @@ without flooding doctors with alerts.
 
 > All data in this project is **synthetic**. No real patient information is used or stored.
 
-**Status:** Milestone 5 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
+**Status:** Milestone 6 of 8. Monorepo, Docker, schema and seed (M1); auth, roles, patients API
 and audit log (M2); note upload and AI extraction pipeline (M3); rule-based risk engine (M4);
-tiered alerts with email, digest and live updates (M5) are done.
+tiered alerts with email, digest and live updates (M5); read-only AI assistant (M6) are done.
 The full README (architecture diagram, design decisions, demo script) comes in milestone 8.
 
 ## Stack
@@ -81,6 +81,7 @@ Every route needs `Authorization: Bearer <token>` except the ones marked public.
 | POST | `/alerts/:id/snooze` | any | `{ minutes }` 15 to 10080 |
 | POST | `/alerts/:id/resolve` | any | |
 | POST | `/alerts/digest/send` | ADMIN | send the MEDIUM digest now |
+| POST | `/assistant/ask` | ADMIN, DOCTOR | `{ question }`; 10 per minute per user |
 
 Every error has the same shape:
 `{ statusCode, error, message, path, timestamp, requestId }`.
@@ -129,6 +130,27 @@ Use `LLM_PROVIDER=mock` to run without an API key.
   emails are printed in the api log instead of being sent.
 - Live updates use Server-Sent Events with the normal Bearer token (read with `fetch`, not `EventSource`).
 
+## AI assistant (M6)
+
+Ask questions like *"Which high risk patients missed their follow-up?"* or
+*"Why is the top high risk patient high risk?"*. The model answers by calling our tools:
+
+| Tool | What it reads |
+|---|---|
+| `list_patients` | patients by risk score, optional tier |
+| `find_overdue_high_risk_patients` | HIGH risk + a follow-up past its due date |
+| `get_patient_risk` | one patient: score, factors, latest vitals, next follow-up |
+| `list_open_alerts` | alerts that still need attention |
+| `get_alert_summary` | counts only |
+
+Safety is in code, not only in the prompt:
+- **Read-only:** only read tools exist, and each runs in a Postgres `READ ONLY` transaction.
+- **No identities to the model:** patients are `PATIENT_1`, `PATIENT_2`...; names, MRNs and ids never
+  leave our system. The doctor gets the real names back, and that read is audited.
+- **Untrusted model output:** tool arguments are checked with Zod (strict); unknown tools are refused;
+  at most 5 steps per question.
+- Works with Gemini, OpenAI or the offline mock (`LLM_PROVIDER`).
+
 ## Tests
 
 ```bash
@@ -148,7 +170,7 @@ apps/
       prisma/          PrismaService (one shared connection pool)
       health/          GET /health
       common/          error filter, guards, decorators, request logger, pagination
-      modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk, alerts, mail
+      modules/         auth, users, audit, patients, encounters, notes, masking, llm, risk, alerts, mail, assistant
     test/              e2e tests
   web/                 Next.js dashboard
 docker-compose.yml     postgres, redis, api, web
