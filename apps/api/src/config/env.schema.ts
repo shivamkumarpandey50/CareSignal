@@ -18,13 +18,15 @@ export const envSchema = z
 
     // ollama = a model running on your own machine (no key, nothing leaves the machine).
     LLM_PROVIDER: z.enum(['mock', 'gemini', 'openai', 'ollama']).default('mock'),
-    GEMINI_API_KEY: z.string().optional(),
-    GEMINI_MODEL: z.string().min(1).default('gemini-3.5-flash-lite'),
-    OPENAI_API_KEY: z.string().optional(),
-    OPENAI_MODEL: z.string().min(1).default('gpt-4.1-mini'),
+    // Keys and model names are trimmed: a space or line break pasted into a hosting dashboard
+    // would otherwise make every model call fail. A key of only spaces counts as missing.
+    GEMINI_API_KEY: z.string().trim().optional(),
+    GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
+    OPENAI_API_KEY: z.string().trim().optional(),
+    OPENAI_MODEL: z.string().trim().min(1).default('gpt-4.1-mini'),
     // Ollama's OpenAI-compatible endpoint. In Docker the api reaches it as http://ollama:11434/v1.
     OLLAMA_BASE_URL: z.url().default('http://localhost:11434/v1'),
-    OLLAMA_MODEL: z.string().min(1).default('qwen2.5:3b'),
+    OLLAMA_MODEL: z.string().trim().min(1).default('qwen2.5:3b'),
     LLM_TIMEOUT_MS: z.coerce.number().int().positive().default(60_000),
 
     // How often the api looks for notes that were saved but never queued (or got stuck).

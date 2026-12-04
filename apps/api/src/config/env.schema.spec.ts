@@ -51,6 +51,19 @@ describe('validateEnv', () => {
     expect(validateEnv({ ...base, LLM_PROVIDER: 'openai', OPENAI_API_KEY: 'test-key' }).LLM_PROVIDER).toBe('openai');
   });
 
+  it('trims spaces and line breaks pasted around API keys and model names', () => {
+    const env = validateEnv({
+      ...base,
+      LLM_PROVIDER: 'gemini',
+      GEMINI_API_KEY: '  test-key\r\n',
+      GEMINI_MODEL: ' gemini-3.5-flash-lite\n',
+    });
+    expect(env.GEMINI_API_KEY).toBe('test-key');
+    expect(env.GEMINI_MODEL).toBe('gemini-3.5-flash-lite');
+    // A key of only spaces is no key at all.
+    expect(() => validateEnv({ ...base, LLM_PROVIDER: 'gemini', GEMINI_API_KEY: '   ' })).toThrow(/GEMINI_API_KEY/);
+  });
+
   it('needs SMTP_URL only when real email is switched on', () => {
     expect(() => validateEnv({ ...base, MAIL_TRANSPORT: 'smtp' })).toThrow(/SMTP_URL/);
     expect(validateEnv({ ...base, MAIL_TRANSPORT: 'smtp', SMTP_URL: 'smtp://localhost:1025' }).MAIL_TRANSPORT).toBe('smtp');
