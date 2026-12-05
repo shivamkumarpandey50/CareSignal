@@ -15,7 +15,10 @@ services:
     name: caresignal-api
     runtime: docker
     plan: free
-    region: singapore # closest to India; create the Neon database in AWS Singapore too
+    # Oregon, not Singapore: Google's Gemini API refuses calls from Render's Singapore servers
+    # ("User location is not supported for the API use."). Create the Neon database in
+    # AWS US West 2 (Oregon) too, so database queries stay short.
+    region: oregon
     dockerContext: .
     dockerfilePath: ./apps/api/Dockerfile
     healthCheckPath: /health
@@ -65,7 +68,7 @@ services:
     name: caresignal-web
     runtime: docker
     plan: free
-    region: singapore
+    region: oregon
     dockerContext: .
     dockerfilePath: ./apps/web/Dockerfile
     healthCheckPath: /login
@@ -81,7 +84,7 @@ services:
   - type: keyvalue
     name: caresignal-redis
     plan: free
-    region: singapore
+    region: oregon
     # BullMQ needs this: with any other policy Redis may silently delete queued jobs when it is full.
     maxmemoryPolicy: noeviction
     ipAllowList: [] # no access from the internet; only Render services reach it

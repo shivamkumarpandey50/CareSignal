@@ -20,12 +20,12 @@ the work is clicking. Plan for about 30 minutes, most of it waiting for the firs
 2. Create a project:
    - Name: `caresignal`
    - Postgres version: **17**
-   - Region: **AWS Asia Pacific (Singapore)**. It matches the Render region in `render.yaml`, so the
+   - Region: **AWS US West 2 (Oregon)**. It matches the Render region in `render.yaml`, so the
      database is close to the API.
 3. On the project dashboard click **Connect**:
    - Turn **Connection pooling OFF**. Prisma's migrations need a direct connection.
    - Copy the connection string. It looks like
-     `postgresql://neondb_owner:...@ep-...-123456.ap-southeast-1.aws.neon.tech/neondb?sslmode=require`
+     `postgresql://neondb_owner:...@ep-...-123456.us-west-2.aws.neon.tech/neondb?sslmode=require`
 4. Keep it for step 3. It contains the database password, so do not share it.
 
 ## 2. Sign in to Render
@@ -87,6 +87,12 @@ Then click **Save, rebuild and deploy**.
 On a public link anyone who has the demo password can use the assistant. With a free-tier key the
 worst case is that the free daily quota runs out.
 
+> **Why Oregon and not Singapore?** Google's Gemini API refuses calls from Render's Singapore
+> servers. The assistant then answers 503 and the api log shows
+> `User location is not supported for the API use.` (`FAILED_PRECONDITION`), even though the same
+> key works on your own computer. Render cannot move a service to another region, so an older
+> Singapore deployment needs a new API service and Key Value in Oregon (see the table at the end).
+
 ## Updates
 
 Every `git push` to `main` makes Render rebuild and redeploy both services by itself. Watch the
@@ -130,3 +136,4 @@ value there first if you want to keep the Render one.
 | The site shows "Request failed" on every page | `API_INTERNAL_URL` on caresignal-web is not the real API address (step 4) |
 | "Cross-site request refused" | open the site by its `onrender.com` address, not through another link or proxy |
 | Very slow first page | normal on the free plan: both services are waking up |
+| Assistant says "not available" (503) | caresignal-api → **Logs**, search `model call failed`. `User location is not supported` means the API runs in a region Gemini blocks (e.g. Singapore): create the API and Key Value again in **Oregon**, copy the environment variables, and point `API_INTERNAL_URL` at the new address. `API key not valid` means the key on Render is wrong |
